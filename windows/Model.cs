@@ -33,6 +33,7 @@ namespace LoopPaste
         [DataMember(Name = "start")] public string StartIso;
         [DataMember(Name = "end")] public string EndIso;
         [DataMember(Name = "pastes")] public int Pastes;
+        [DataMember(Name = "loops")] public int Loops;   // số vòng đi hết danh sách trong lần bật này
 
         public DateTime Start { get { return Util.ParseIso(StartIso) ?? DateTime.Now; } }
         public DateTime? End { get { return Util.ParseIso(EndIso); } }
@@ -70,6 +71,14 @@ namespace LoopPaste
         [DataMember(Name = "autoCheckUpdates")] public bool AutoCheckUpdates = true;
         [DataMember(Name = "lastUpdateCheck")] public string LastUpdateCheck;
         [DataMember(Name = "autoInstallUpdates")] public bool? AutoInstallUpdates;   // thêm ở 2.0.1 (thiếu = bật)
+        // Thêm ở 2.1.0 (thiếu = mặc định)
+        [DataMember(Name = "alertPastesOn")] public bool? AlertPastesOn;
+        [DataMember(Name = "alertPastesEvery")] public int? AlertPastesEvery;
+        [DataMember(Name = "alertLoopsOn")] public bool? AlertLoopsOn;
+        [DataMember(Name = "alertLoopsEvery")] public int? AlertLoopsEvery;
+        [DataMember(Name = "alertLoopsStop")] public bool? AlertLoopsStop;
+        [DataMember(Name = "alertSound")] public bool? AlertSound;
+        [DataMember(Name = "publishDelay")] public double? PublishDelay;   // giây
     }
 
     public static class Util
@@ -161,6 +170,18 @@ namespace LoopPaste
         public DateTime? LastUpdateCheck;
         public bool AutoInstallUpdates = true;
 
+        // Cảnh báo (tính theo lần bật hiện tại)
+        public bool AlertPastesOn;
+        public int AlertPastesEvery = 50;
+        public bool AlertLoopsOn;
+        public int AlertLoopsEvery = 1;
+        public bool AlertLoopsStop;     // đạt số vòng cảnh báo thì tự tắt loop
+        public bool AlertSound = true;
+        public double PublishDelay = 0.25;   // giây trước khi nạp nội dung kế vào clipboard
+
+        /// <summary>Cảnh báo cần hiện: (tiêu đề, dòng phụ).</summary>
+        public event Action<string, string> Alert;
+
         public bool Enabled { get; private set; }
         public bool Finished { get; private set; }
         public bool ForeignClipboard { get; private set; }
@@ -168,12 +189,11 @@ namespace LoopPaste
         /// <summary>Gọi khi dữ liệu đổi (giao diện vẽ lại).</summary>
         public event Action Changed;
 
-        const int PublishDelayMs = 250;
         const int MaxSessions = 300;
         readonly string dir, scenarioDir, settingsPath;
         readonly HashSet<Guid> dirty = new HashSet<Guid>();
         readonly Timer saveTimer = new Timer { Interval = 400 };
-        readonly Timer publishTimer = new Timer { Interval = PublishDelayMs };
+        readonly Timer publishTimer = new Timer { Interval = 250 };
         bool pendingPublish;
 
         public Store()
@@ -377,6 +397,10 @@ namespace LoopPaste
             if (Sound) System.Media.SystemSounds.Asterisk.Play();
 
             int next = i + 1;
+            bool completedLoop = next >= a.Items.Count;
+            if (completedLoop && last != null) last.Loops++;
+            bool stop = CheckAlerts(a, last, completedLoop);
+
             if (next < a.Items.Count) a.CurrentId = a.Items[next].Id;
             else if (a.Wrap) a.CurrentId = a.Items[0].Id;
             else
@@ -388,9 +412,45 @@ namespace LoopPaste
                 Touch(a);
                 return;
             }
+            if (stop) { Touch(a); SetEnabled(false); return; }
             pendingPublish = true;
             publishTimer.Stop(); publishTimer.Start();
             Touch(a);
+        }
+
+        /// <summary>Báo khi đạt mốc số lần dán / số vòng của lần bật này. Trả về true nếu cần tự tắt loop.</summary>
+        bool CheckAlerts(Scenario a, Session session, bool completedLoop)
+        {
+            if (session == null) return false;
+            var lines = new List<string>();
+            bool stop = false;
+            if (AlertPastesOn && AlertPastesEvery > 0 && session.Pastes % AlertPastesEvery == 0)
+                lines.Add("Đã dán " + session.Pastes + " lần");
+            if (completedLoop && AlertLoopsOn && AlertLoopsEvery > 0 && session.Loops % AlertLoopsEvery == 0)
+            {
+                lines.Add("Hoàn thành " + session.Loops + " vòng danh sách");
+                if (AlertLoopsStop && a.Wrap) stop = true;
+            }
+            if (lines.Count == 0) return false;
+            RaiseAlert(string.Join(" · ", lines), a.Name + (stop ? " · đã tự tắt loop" : ""));
+            return stop;
+        }
+
+        public void RaiseAlert(string title, string sub)
+        {
+            if (AlertSound) System.Media.SystemSounds.Exclamation.Play();
+            var h = Alert; if (h != null) h(title, sub);
+        }
+
+        /// <summary>Gọi sau khi đổi cài đặt trong hộp Cài đặt.</summary>
+        public void ApplySettings()
+        {
+            AlertPastesEvery = Math.Max(1, AlertPastesEvery);
+            AlertLoopsEvery = Math.Max(1, AlertLoopsEvery);
+            PublishDelay = Math.Min(2, Math.Max(0.05, PublishDelay));
+            publishTimer.Interval = (int)(PublishDelay * 1000);
+            ScheduleSave();
+            Notify();
         }
 
         // ---------- Chỉnh sửa danh sách ----------
@@ -543,6 +603,14 @@ namespace LoopPaste
             AutoCheckUpdates = st.AutoCheckUpdates;
             LastUpdateCheck = Util.ParseIso(st.LastUpdateCheck);
             AutoInstallUpdates = st.AutoInstallUpdates ?? true;
+            AlertPastesOn = st.AlertPastesOn ?? false;
+            AlertPastesEvery = Math.Max(1, st.AlertPastesEvery ?? 50);
+            AlertLoopsOn = st.AlertLoopsOn ?? false;
+            AlertLoopsEvery = Math.Max(1, st.AlertLoopsEvery ?? 1);
+            AlertLoopsStop = st.AlertLoopsStop ?? false;
+            AlertSound = st.AlertSound ?? true;
+            PublishDelay = Math.Min(2, Math.Max(0.05, st.PublishDelay ?? 0.25));
+            publishTimer.Interval = (int)(PublishDelay * 1000);
             if (created) { foreach (var s in Scenarios) dirty.Add(s.Id); SaveNow(); }
         }
 
@@ -560,7 +628,11 @@ namespace LoopPaste
                 Sound = Sound,
                 AutoCheckUpdates = AutoCheckUpdates,
                 LastUpdateCheck = LastUpdateCheck.HasValue ? Util.Iso(LastUpdateCheck.Value) : null,
-                AutoInstallUpdates = AutoInstallUpdates
+                AutoInstallUpdates = AutoInstallUpdates,
+                AlertPastesOn = AlertPastesOn, AlertPastesEvery = AlertPastesEvery,
+                AlertLoopsOn = AlertLoopsOn, AlertLoopsEvery = AlertLoopsEvery,
+                AlertLoopsStop = AlertLoopsStop, AlertSound = AlertSound,
+                PublishDelay = PublishDelay
             });
         }
 

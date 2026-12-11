@@ -104,6 +104,7 @@ struct ScenarioSidebar: View {
 // MARK: - Nội dung kịch bản đang chọn
 
 struct ScenarioDetail: View {
+    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject var store: Store
     @EnvironmentObject var updater: Updater
     @State private var newText = ""
@@ -156,6 +157,11 @@ struct ScenarioDetail: View {
         } message: { Text("Mọi nội dung và bộ đếm của kịch bản này sẽ bị xoá, không hoàn tác được.") }
     }
 
+    private func openSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: "settings")
+    }
+
     private var footer: some View {
         HStack(spacing: 10) {
             TextField("Thêm nội dung mới (1 dòng), nhấn Enter…", text: $newText)
@@ -168,14 +174,12 @@ struct ScenarioDetail: View {
                 Button("Lịch sử các lần bật…") { showHistory = true }
                 Divider()
                 Toggle("Quay vòng khi hết danh sách", isOn: $store.wrap)
-                Toggle("Phát tiếng “tink” mỗi lần dán", isOn: $store.sound)
                 Divider()
                 Button("Xoá bộ đếm…") { confirmResetCounts = true }
                 Button("Xoá toàn bộ danh sách…") { confirmClear = true }
                 Divider()
+                Button("Cài đặt cảnh báo, cập nhật…") { openSettings() }
                 Button("Kiểm tra cập nhật…") { updater.check() }
-                Toggle("Tự kiểm tra cập nhật", isOn: $store.autoCheckUpdates)
-                Toggle("Tự cài bản mới (khi loop đang tắt)", isOn: $store.autoInstallUpdates)
             } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).fixedSize()
         }
@@ -252,7 +256,9 @@ struct SessionCounter: View {
     }
 
     private var caption: String {
-        if let s = store.runningSession { return "lần bật này · từ \(s.start.formatted(date: .omitted, time: .shortened))" }
+        if let s = store.runningSession {
+            return "lần bật này · \(s.loops) vòng · từ \(s.start.formatted(date: .omitted, time: .shortened))"
+        }
         if store.lastSession != nil { return "lần bật gần nhất" }
         return "lần bật này"
     }
@@ -437,6 +443,7 @@ struct HistorySheet: View {
                         Text("\(s.pastes)").monospacedDigit()
                             .foregroundStyle(s.end == nil ? Color.green : Color.primary)
                     }
+                    TableColumn("Số vòng") { s in Text("\(s.loops)").monospacedDigit() }
                 }
                 .frame(minHeight: 240)
             }
@@ -534,6 +541,7 @@ struct MenuContent: View {
             Button("Kiểm tra cập nhật…") { updater.check(); showMain() }
         }
         Button("Mở cửa sổ Loop Paste") { showMain() }
+        Button("Cài đặt…") { NSApp.activate(ignoringOtherApps: true); openWindow(id: "settings") }
         Button("Thoát") { NSApp.terminate(nil) }
     }
 

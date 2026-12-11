@@ -22,14 +22,12 @@ struct LoopPasteApp: App {
         WindowGroup("Loop Paste", id: "main") {
             ContentView().environmentObject(store).environmentObject(updater)
         }
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("Kịch bản mới") { store.addScenario() }.keyboardShortcut("n")
-            }
-            CommandGroup(after: .appInfo) {
-                Button("Kiểm tra cập nhật…") { updater.check() }
-            }
+        .commands { AppCommands(store: store, updater: updater) }
+
+        Window("Cài đặt Loop Paste", id: "settings") {
+            SettingsView().environmentObject(store).environmentObject(updater)
         }
+        .windowResizability(.contentSize)
 
         MenuBarExtra {
             MenuContent().environmentObject(store).environmentObject(updater)
@@ -37,5 +35,23 @@ struct LoopPasteApp: App {
             Image(systemName: store.enabled ? "doc.on.clipboard.fill" : "doc.on.clipboard")
         }
         .menuBarExtraStyle(.menu)
+    }
+}
+
+struct AppCommands: Commands {
+    let store: Store
+    let updater: Updater
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Kịch bản mới") { store.addScenario() }.keyboardShortcut("n")
+        }
+        CommandGroup(after: .appInfo) {
+            Button("Kiểm tra cập nhật…") { updater.check() }
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button("Cài đặt…") { openWindow(id: "settings") }.keyboardShortcut(",")
+        }
     }
 }

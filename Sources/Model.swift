@@ -29,6 +29,19 @@ struct Session: Identifiable, Codable, Equatable {
     var start: Date
     var end: Date?
     var pastes: Int = 0
+    /// Số vòng đã đi hết danh sách trong lần bật này.
+    var loops: Int = 0
+}
+
+extension Session {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try c.decodeIfPresent(Date.self, forKey: .start) ?? Date()
+        end = try c.decodeIfPresent(Date.self, forKey: .end)
+        pastes = try c.decodeIfPresent(Int.self, forKey: .pastes) ?? 0
+        loops = try c.decodeIfPresent(Int.self, forKey: .loops) ?? 0
+    }
 }
 
 /// Một kịch bản LOOP: danh sách nội dung + con trỏ + bộ đếm + lịch sử các lần bật. Lưu thành file riêng.
@@ -67,6 +80,14 @@ private struct Settings: Codable {
     var autoCheckUpdates: Bool = true
     var lastUpdateCheck: Date?
     var autoInstallUpdates: Bool?   // tuỳ chọn thêm ở 2.0.1 (thiếu = bật)
+    // Thêm ở 2.1.0 (thiếu = mặc định)
+    var alertPastesOn: Bool?
+    var alertPastesEvery: Int?
+    var alertLoopsOn: Bool?
+    var alertLoopsEvery: Int?
+    var alertLoopsStop: Bool?
+    var alertSound: Bool?
+    var publishDelay: Double?
 }
 
 /// Định dạng cũ (bản 1.0, một danh sách duy nhất trong data.json).
@@ -152,6 +173,17 @@ final class Store: ObservableObject {
     var lastUpdateCheck: Date? { didSet { scheduleSave() } }
     @Published var autoInstallUpdates = true { didSet { scheduleSave() } }
 
+    // Cảnh báo (tính theo lần bật hiện tại)
+    @Published var alertPastesOn = false { didSet { scheduleSave() } }
+    @Published var alertPastesEvery = 50 { didSet { scheduleSave() } }
+    @Published var alertLoopsOn = false { didSet { scheduleSave() } }
+    @Published var alertLoopsEvery = 1 { didSet { scheduleSave() } }
+    /// Đạt số vòng cảnh báo thì tự tắt loop.
+    @Published var alertLoopsStop = false { didSet { scheduleSave() } }
+    @Published var alertSound = true { didSet { scheduleSave() } }
+    /// Độ trễ (giây) trước khi nạp nội dung kế vào clipboard sau mỗi lần dán.
+    @Published var publishDelay: Double = 0.25 { didSet { scheduleSave() } }
+
     @Published private(set) var enabled = false
     @Published private(set) var finished = false
     @Published private(set) var foreignClipboard = false
@@ -169,7 +201,6 @@ final class Store: ObservableObject {
     private let settingsURL: URL
 
     /// Trễ giữa lúc bấm ⌘V và lúc nạp nội dung kế tiếp, để app đích kịp đọc clipboard.
-    private let publishDelay: TimeInterval = 0.25
     private let maxSessions = 300
 
     init() {
@@ -380,6 +411,10 @@ final class Store: ObservableObject {
         if sound { NSSound(named: NSSound.Name("Tink"))?.play() }
 
         let next = i + 1
+        let completedLoop = next >= s.items.count
+        if completedLoop, let last = s.sessions.indices.last { s.sessions[last].loops += 1 }
+        let stop = checkAlerts(scenario: s, completedLoop: completedLoop)
+
         if next < s.items.count {
             s.currentID = s.items[next].id
         } else if s.wrap {
@@ -393,12 +428,36 @@ final class Store: ObservableObject {
             return
         }
         scenarios[a] = s
+        if stop { setEnabled(false); return }
         pendingPublish = true
         DispatchQueue.main.asyncAfter(deadline: .now() + publishDelay) { [weak self] in
             guard let self = self else { return }
             self.pendingPublish = false
             if self.enabled { self.publishCurrent() }
         }
+    }
+
+    /// Hiện cảnh báo khi đạt mốc số lần dán / số vòng của lần bật này. Trả về true nếu cần tự tắt loop.
+    private func checkAlerts(scenario s: Scenario, completedLoop: Bool) -> Bool {
+        guard let session = s.sessions.last else { return false }
+        var lines: [String] = []
+        var stop = false
+        if alertPastesOn, alertPastesEvery > 0, session.pastes % alertPastesEvery == 0 {
+            lines.append("Đã dán \(session.pastes) lần")
+        }
+        if completedLoop, alertLoopsOn, alertLoopsEvery > 0, session.loops % alertLoopsEvery == 0 {
+            lines.append("Hoàn thành \(session.loops) vòng danh sách")
+            if alertLoopsStop && s.wrap { stop = true }
+        }
+        guard !lines.isEmpty else { return false }
+        let sub = "\(s.name)" + (stop ? " · đã tự tắt loop" : "")
+        AlertHUD.shared.show(title: lines.joined(separator: " · "), subtitle: sub, sound: alertSound)
+        return stop
+    }
+
+    func testAlert() {
+        AlertHUD.shared.show(title: "Đã dán \(alertPastesEvery) lần", subtitle: "Thử cảnh báo · \(active?.name ?? "")",
+                             sound: alertSound)
     }
 
     // MARK: Chỉnh sửa danh sách
@@ -543,6 +602,13 @@ final class Store: ObservableObject {
         autoCheckUpdates = settings.autoCheckUpdates
         lastUpdateCheck = settings.lastUpdateCheck
         autoInstallUpdates = settings.autoInstallUpdates ?? true
+        alertPastesOn = settings.alertPastesOn ?? false
+        alertPastesEvery = max(1, settings.alertPastesEvery ?? 50)
+        alertLoopsOn = settings.alertLoopsOn ?? false
+        alertLoopsEvery = max(1, settings.alertLoopsEvery ?? 1)
+        alertLoopsStop = settings.alertLoopsStop ?? false
+        alertSound = settings.alertSound ?? true
+        publishDelay = min(2, max(0.05, settings.publishDelay ?? 0.25))
         for i in scenarios.indices where scenarios[i].items.firstIndex(where: { $0.id == scenarios[i].currentID }) == nil {
             scenarios[i].currentID = scenarios[i].items.first?.id
         }
@@ -584,7 +650,11 @@ final class Store: ObservableObject {
         if settingsDirty {
             let st = Settings(order: scenarios.map(\.id), activeID: activeID, sound: sound,
                               autoCheckUpdates: autoCheckUpdates, lastUpdateCheck: lastUpdateCheck,
-                              autoInstallUpdates: autoInstallUpdates)
+                              autoInstallUpdates: autoInstallUpdates,
+                              alertPastesOn: alertPastesOn, alertPastesEvery: alertPastesEvery,
+                              alertLoopsOn: alertLoopsOn, alertLoopsEvery: alertLoopsEvery,
+                              alertLoopsStop: alertLoopsStop, alertSound: alertSound,
+                              publishDelay: publishDelay)
             if let d = try? Self.encoder.encode(st) { try? d.write(to: settingsURL, options: .atomic) }
             settingsDirty = false
         }

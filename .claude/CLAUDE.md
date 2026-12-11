@@ -6,7 +6,8 @@ App macOS (SwiftUI, universal arm64+x86_64, tối thiểu macOS 13) + bản Wind
 - `Sources/Model.swift` — `Item` (count tổng + sessionCount lần bật này), `Session`, `Scenario`, `PasteMonitor` (CGEventTap listenOnly bắt ⌘V), `Store` (các kịch bản, kịch bản đang chọn, con trỏ, bật/tắt, lưu JSON, chuyển dữ liệu bản 1.0).
 - `Sources/Views.swift` — NavigationSplitView: thanh bên kịch bản, chi tiết (header + ô đếm lần bật, banner quyền/cập nhật, danh sách), sheet nhập nhiều dòng, sheet lịch sử, menu thanh menu.
 - `Sources/Updater.swift` — kiểm tra `releases/latest` của repo `LPUpdateRepo` (Info.plist), tải `*-macOS.zip`, giải nén bằng ditto, script sh chờ app thoát → thay thế → mở lại. Tự kiểm tra mỗi 6 giờ (timer 1 giờ); tuỳ chọn `autoInstallUpdates` (mặc định bật) tự cài khi loop tắt, đang bật thì chờ `store.$enabled` về false. Windows làm tương tự trong `MainForm` (AutoCheck/TryAutoInstall).
-- `Sources/App.swift` — `@main`, WindowGroup + MenuBarExtra, đóng cửa sổ vẫn chạy.
+- `Sources/App.swift` — `@main`, WindowGroup + Window "settings" (⌘,) + MenuBarExtra, đóng cửa sổ vẫn chạy.
+- `Sources/SettingsView.swift` — cửa sổ Cài đặt (cảnh báo, độ trễ nạp, tiếng tink, cập nhật). `Sources/AlertHUD.swift` — bảng cảnh báo nổi NSPanel nonactivating, tự ẩn 4 s.
 - `build.sh` — build bằng `swiftc` (không cần Xcode), ghép lipo, ghi phiên bản từ `VERSION` vào Info.plist, ký ad-hoc → `Loop Paste.app`.
 - `windows/` — `Model.cs` (Store tương đương), `Program.cs` (Main, single-instance, hook WH_KEYBOARD_LL bắt Ctrl+V, Updater: tải `*-Windows.exe` → chạy `--apply-update` chép đè rồi mở lại), `MainForm.cs` (giao diện + khay hệ thống), `build.sh` (dotnet build net45; tải SDK tạm nếu thiếu; sinh `BuildInfo.cs` từ VERSION + LP_REPO) → `windows/dist/LoopPaste.exe`.
 - `VERSION` — số phiên bản chung; `release.sh` — build 2 bản rồi `gh release create v<VERSION>`.
@@ -16,6 +17,7 @@ App macOS (SwiftUI, universal arm64+x86_64, tối thiểu macOS 13) + bản Wind
 ## Cơ chế chính
 - Bật loop = mở phiên mới (`Session`), `sessionCount` mọi dòng về 0; tắt = đóng phiên (phiên 0 lần dán thì bỏ). Đổi kịch bản khi đang bật → tự tắt.
 - Bấm ⌘V → nếu clipboard vẫn đúng nội dung hiện tại thì đếm +1 (count + sessionCount + session.pastes), chuyển con trỏ sang dòng kế, sau 0,25 s (`publishDelay`) nạp nội dung mới vào clipboard.
+- Cảnh báo (cài đặt chung trong settings.json): mỗi `alertPastesEvery` lần dán / mỗi `alertLoopsEvery` vòng của phiên hiện tại; một vòng = dán dòng cuối (`Session.loops`); `alertLoopsStop` tự tắt loop (chỉ khi quay vòng). Windows: `Store.Alert` → `AlertPopup` (WS_EX_NOACTIVATE), hộp `ShowSettings()`.
 - Nếu clipboard bị đổi từ ngoài: không đếm, không ghi đè, hiện cảnh báo; bấm nút tròn ở dòng để nạp lại.
 - Bỏ qua ⌘V khi Loop Paste đang là app trước mặt.
 - Cần quyền **Giám sát đầu vào** (Input Monitoring); `Store.checkPermission()` thử lại mỗi 2 s.
@@ -29,4 +31,4 @@ App macOS (SwiftUI, universal arm64+x86_64, tối thiểu macOS 13) + bản Wind
 - Không có venv/cache cần giữ; file tạm đặt trong scratchpad và dọn sau khi xong.
 
 ## Ý tưởng chưa làm
-- Điều chỉnh độ trễ nạp clipboard trong menu ⋯; xuất danh sách + bộ đếm ra file; kéo-thả sắp xếp dòng trên Windows.
+- Xuất danh sách + bộ đếm ra file; kéo-thả sắp xếp dòng trên Windows.

@@ -6,6 +6,9 @@ Mỗi lần bấm ⌘V (Windows: Ctrl+V) dán một nội dung khác trong danh 
   bộ đếm và lịch sử riêng, lưu thành **một file JSON riêng**. Đổi kịch bản khi đang bật sẽ tự tắt loop trước.
 - **Đếm theo từng lần bật**: mỗi lần bật loop là một phiên mới — cột/ô “lần bật này” đếm lại từ 0, cột “tổng” vẫn cộng dồn.
   Menu ⋯ → *Lịch sử các lần bật* xem từng phiên (giờ bắt đầu, thời lượng, số lần dán).
+- **Cảnh báo** (Cài đặt, ⌘,): cứ mỗi N lần dán và/hoặc mỗi N vòng danh sách trong lần bật hiện tại thì hiện bảng nổi
+  phía trên màn hình (không lấy focus app đang dán) kèm âm thanh; có thể tự tắt loop khi đạt số vòng.
+  Cài đặt còn có độ trễ nạp nội dung kế, tiếng "tink", tự kiểm tra / tự cài bản mới.
 - **Cập nhật qua GitHub**: tự kiểm tra mỗi 6 giờ (tắt được trong menu ⋯) hoặc bấm *Kiểm tra cập nhật…*.
   Bật *Tự cài bản mới* (mặc định) thì app tự tải, thay thế và mở lại khi loop đang tắt; đang bật loop thì chờ đến lúc tắt.
   Tắt tuỳ chọn này thì bấm *Cập nhật & mở lại* khi thấy thông báo.
