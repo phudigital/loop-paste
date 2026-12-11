@@ -69,6 +69,7 @@ namespace LoopPaste
         [DataMember(Name = "sound")] public bool Sound;
         [DataMember(Name = "autoCheckUpdates")] public bool AutoCheckUpdates = true;
         [DataMember(Name = "lastUpdateCheck")] public string LastUpdateCheck;
+        [DataMember(Name = "autoInstallUpdates")] public bool? AutoInstallUpdates;   // thêm ở 2.0.1 (thiếu = bật)
     }
 
     public static class Util
@@ -158,6 +159,7 @@ namespace LoopPaste
         public bool Sound;
         public bool AutoCheckUpdates = true;
         public DateTime? LastUpdateCheck;
+        public bool AutoInstallUpdates = true;
 
         public bool Enabled { get; private set; }
         public bool Finished { get; private set; }
@@ -501,6 +503,7 @@ namespace LoopPaste
         public void SetWrap(bool v) { var a = Active; if (a != null) { a.Wrap = v; Touch(a); } }
         public void SetSound(bool v) { Sound = v; ScheduleSave(); }
         public void SetAutoCheck(bool v) { AutoCheckUpdates = v; ScheduleSave(); }
+        public void SetAutoInstall(bool v) { AutoInstallUpdates = v; ScheduleSave(); Notify(); }
 
         // ---------- Lưu / đọc ----------
 
@@ -539,6 +542,7 @@ namespace LoopPaste
             Sound = st.Sound;
             AutoCheckUpdates = st.AutoCheckUpdates;
             LastUpdateCheck = Util.ParseIso(st.LastUpdateCheck);
+            AutoInstallUpdates = st.AutoInstallUpdates ?? true;
             if (created) { foreach (var s in Scenarios) dirty.Add(s.Id); SaveNow(); }
         }
 
@@ -555,7 +559,8 @@ namespace LoopPaste
                 ActiveId = ActiveId,
                 Sound = Sound,
                 AutoCheckUpdates = AutoCheckUpdates,
-                LastUpdateCheck = LastUpdateCheck.HasValue ? Util.Iso(LastUpdateCheck.Value) : null
+                LastUpdateCheck = LastUpdateCheck.HasValue ? Util.Iso(LastUpdateCheck.Value) : null,
+                AutoInstallUpdates = AutoInstallUpdates
             });
         }
 

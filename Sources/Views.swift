@@ -16,7 +16,6 @@ struct ContentView: View {
             ScenarioDetail()
         }
         .frame(minWidth: 780, minHeight: 520)
-        .onAppear { updater.checkAutomatically(store: store) }
     }
 }
 
@@ -175,7 +174,8 @@ struct ScenarioDetail: View {
                 Button("Xoá toàn bộ danh sách…") { confirmClear = true }
                 Divider()
                 Button("Kiểm tra cập nhật…") { updater.check() }
-                Toggle("Tự kiểm tra cập nhật mỗi ngày", isOn: $store.autoCheckUpdates)
+                Toggle("Tự kiểm tra cập nhật", isOn: $store.autoCheckUpdates)
+                Toggle("Tự cài bản mới (khi loop đang tắt)", isOn: $store.autoInstallUpdates)
             } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).fixedSize()
         }
@@ -295,7 +295,12 @@ struct UpdateBanner: View {
         case .available(let v, _):
             HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue).font(.title3)
-                Text("Có bản mới \(v) (bạn đang dùng \(updater.currentVersion)).").font(.callout.weight(.semibold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Có bản mới \(v) (bạn đang dùng \(updater.currentVersion)).").font(.callout.weight(.semibold))
+                    if store.autoInstallUpdates && store.enabled {
+                        Text("Sẽ tự cài khi bạn tắt loop.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 Button("Xem thay đổi") { updater.openReleasePage() }
                 Button("Cập nhật & mở lại") { updater.downloadAndInstall(store: store) }

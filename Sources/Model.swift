@@ -66,6 +66,7 @@ private struct Settings: Codable {
     var sound: Bool = false
     var autoCheckUpdates: Bool = true
     var lastUpdateCheck: Date?
+    var autoInstallUpdates: Bool?   // tuỳ chọn thêm ở 2.0.1 (thiếu = bật)
 }
 
 /// Định dạng cũ (bản 1.0, một danh sách duy nhất trong data.json).
@@ -149,6 +150,7 @@ final class Store: ObservableObject {
     @Published var sound = false { didSet { scheduleSave() } }
     @Published var autoCheckUpdates = true { didSet { scheduleSave() } }
     var lastUpdateCheck: Date? { didSet { scheduleSave() } }
+    @Published var autoInstallUpdates = true { didSet { scheduleSave() } }
 
     @Published private(set) var enabled = false
     @Published private(set) var finished = false
@@ -540,6 +542,7 @@ final class Store: ObservableObject {
         sound = settings.sound
         autoCheckUpdates = settings.autoCheckUpdates
         lastUpdateCheck = settings.lastUpdateCheck
+        autoInstallUpdates = settings.autoInstallUpdates ?? true
         for i in scenarios.indices where scenarios[i].items.firstIndex(where: { $0.id == scenarios[i].currentID }) == nil {
             scenarios[i].currentID = scenarios[i].items.first?.id
         }
@@ -580,7 +583,8 @@ final class Store: ObservableObject {
         dirty.removeAll()
         if settingsDirty {
             let st = Settings(order: scenarios.map(\.id), activeID: activeID, sound: sound,
-                              autoCheckUpdates: autoCheckUpdates, lastUpdateCheck: lastUpdateCheck)
+                              autoCheckUpdates: autoCheckUpdates, lastUpdateCheck: lastUpdateCheck,
+                              autoInstallUpdates: autoInstallUpdates)
             if let d = try? Self.encoder.encode(st) { try? d.write(to: settingsURL, options: .atomic) }
             settingsDirty = false
         }

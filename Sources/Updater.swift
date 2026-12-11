@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 /// Cập nhật qua GitHub Releases.
 /// - Repo lấy từ khoá `LPUpdateRepo` trong Info.plist (vd. "phudigital/loop-paste").
@@ -27,12 +28,39 @@ final class Updater: ObservableObject {
 
     var hasUpdate: Bool { if case .available = state { return true } else { return false } }
 
-    /// Kiểm tra tự động tối đa 1 lần / ngày.
-    func checkAutomatically(store: Store) {
-        guard store.autoCheckUpdates else { return }
-        if let last = store.lastUpdateCheck, Date().timeIntervalSince(last) < 20 * 3600 { return }
+    private weak var store: Store?
+    private var timer: Timer?
+    private var bag = Set<AnyCancellable>()
+
+    init(store: Store) {
+        self.store = store
+        // Kiểm tra ngay sau khi mở app, rồi mỗi giờ xem đã đến hạn chưa (checkAutomatically tự giới hạn).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.checkAutomatically() }
+        timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            self?.checkAutomatically()
+        }
+        // Có bản mới mà loop đang bật → chờ; tắt loop (hoặc bật tuỳ chọn tự cài) thì cài luôn.
+        // @Published báo trước khi giá trị đổi nên chờ sang vòng sau rồi mới đọc.
+        store.$enabled.merge(with: store.$autoInstallUpdates).dropFirst(2)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.autoInstallIfReady() } }
+            .store(in: &bag)
+    }
+
+    /// Kiểm tra tự động tối đa 1 lần / 6 giờ.
+    func checkAutomatically() {
+        guard let store = store, store.autoCheckUpdates else { return }
+        if let last = store.lastUpdateCheck, Date().timeIntervalSince(last) < 6 * 3600 {
+            autoInstallIfReady()
+            return
+        }
         store.lastUpdateCheck = Date()
         check(silent: true)
+    }
+
+    /// Tự tải và cài bản mới nếu bật tuỳ chọn "Tự cài" và loop đang tắt (không cắt ngang lúc đang dán).
+    func autoInstallIfReady() {
+        guard let store = store, store.autoInstallUpdates, !store.enabled, hasUpdate else { return }
+        downloadAndInstall(store: store)
     }
 
     func check(silent: Bool = false) {
@@ -68,6 +96,7 @@ final class Updater: ObservableObject {
 
         if Self.compare(version, currentVersion) > 0 {
             state = .available(version: version, notes: json["body"] as? String ?? "")
+            autoInstallIfReady()
         } else {
             state = silent ? .idle : .upToDate
         }

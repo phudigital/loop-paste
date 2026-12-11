@@ -17,6 +17,8 @@ namespace LoopPaste
         readonly Timer clock = new Timer { Interval = 1000 };
         bool exiting, refreshing, balloonShown;
         Updater.Result update;
+        bool installing;
+        readonly Timer updateTimer = new Timer { Interval = 3600 * 1000 };
 
         // Thanh bên
         readonly ListBox scenarioList = new ListBox();
@@ -34,7 +36,7 @@ namespace LoopPaste
         readonly TextBox newText = new TextBox();
         readonly Label stats = new Label();
         readonly ContextMenuStrip optMenu = new ContextMenuStrip();
-        ToolStripMenuItem miWrap, miSound, miAuto;
+        ToolStripMenuItem miWrap, miSound, miAuto, miAutoInstall;
 
         static readonly Font UiFont = new Font("Segoe UI", 9.5f);
         static readonly Font BoldFont = new Font(UiFont, FontStyle.Bold);
@@ -62,6 +64,9 @@ namespace LoopPaste
             permBanner.Visible = !hook.IsRunning;
 
             store.Changed += RefreshAll;
+            store.Changed += TryAutoInstall;   // tắt loop → cài bản mới đang chờ
+            updateTimer.Tick += (s, e) => AutoCheck();
+            updateTimer.Start();
             clock.Tick += (s, e) => { if (store.Enabled) UpdateHeader(); };
             clock.Start();
             RefreshAll();
@@ -69,13 +74,8 @@ namespace LoopPaste
             Shown += async (s, e) =>
             {
                 if (justUpdated) ShowUpdateInfo("Đã cập nhật lên bản " + Updater.CurrentVersion + ".", null, null);
-                if (store.AutoCheckUpdates && (!store.LastUpdateCheck.HasValue ||
-                    (DateTime.Now - store.LastUpdateCheck.Value).TotalHours >= 20))
-                {
-                    store.LastUpdateCheck = DateTime.Now; store.ScheduleSave();
-                    var r = await Updater.CheckAsync();
-                    if (r.Error == null && r.IsNewer) OnUpdateResult(r, true);
-                }
+                await System.Threading.Tasks.Task.Delay(3000);
+                AutoCheck();
             };
         }
 
@@ -184,14 +184,10 @@ namespace LoopPaste
             var updBtns = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 330, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(4) };
             var updClose = MakeButton("✕", (s, e) => updBanner.Visible = false); updClose.Width = 32;
             updAction.AutoSize = true; updAction.Height = 28;
-            updAction.Click += async (s, e) =>
+            updAction.Click += (s, e) =>
             {
                 if (update == null || !update.IsNewer) { CheckUpdates(); return; }
-                updAction.Enabled = false;
-                ShowUpdateInfo("Đang tải bản " + update.Version + "…", null, null);
-                var err = await Updater.DownloadAndLaunchAsync(update.AssetUrl);
-                if (err == null) { ExitApp(); return; }
-                ShowUpdateInfo(err, "Thử lại", null);
+                InstallUpdate();
             };
             updPage.Text = "Mở GitHub"; updPage.AutoSize = true; updPage.Height = 28;
             updPage.Click += (s, e) => OpenUrl(update != null && update.Page != null ? update.Page : Updater.ReleasesPage);
@@ -299,8 +295,10 @@ namespace LoopPaste
             });
             optMenu.Items.Add(new ToolStripSeparator());
             optMenu.Items.Add("Kiểm tra cập nhật…", null, (s, e) => CheckUpdates());
-            miAuto = new ToolStripMenuItem("Tự kiểm tra cập nhật mỗi ngày", null, (s, e) => store.SetAutoCheck(!store.AutoCheckUpdates));
+            miAuto = new ToolStripMenuItem("Tự kiểm tra cập nhật", null, (s, e) => store.SetAutoCheck(!store.AutoCheckUpdates));
             optMenu.Items.Add(miAuto);
+            miAutoInstall = new ToolStripMenuItem("Tự cài bản mới (khi loop đang tắt)", null, (s, e) => store.SetAutoInstall(!store.AutoInstallUpdates));
+            optMenu.Items.Add(miAutoInstall);
             optMenu.Items.Add("Giới thiệu", null, (s, e) => MessageBox.Show(this,
                 "Loop Paste " + Updater.CurrentVersion + "\nMỗi lần bấm Ctrl+V dán một nội dung khác trong danh sách.\nCập nhật từ: github.com/" + Updater.Repo,
                 "Loop Paste", MessageBoxButtons.OK, MessageBoxIcon.Information));
@@ -309,6 +307,7 @@ namespace LoopPaste
                 miWrap.Checked = store.Active != null && store.Active.Wrap;
                 miSound.Checked = store.Sound;
                 miAuto.Checked = store.AutoCheckUpdates;
+                miAutoInstall.Checked = store.AutoInstallUpdates;
             };
         }
 
@@ -606,13 +605,49 @@ namespace LoopPaste
             OnUpdateResult(r, false);
         }
 
+        // Kiểm tra tự động: mỗi giờ xem đã quá 6 giờ từ lần kiểm tra trước chưa.
+        async void AutoCheck()
+        {
+            if (!store.AutoCheckUpdates || installing) return;
+            if (store.LastUpdateCheck.HasValue && (DateTime.Now - store.LastUpdateCheck.Value).TotalHours < 6)
+            {
+                TryAutoInstall();
+                return;
+            }
+            store.LastUpdateCheck = DateTime.Now; store.ScheduleSave();
+            var r = await Updater.CheckAsync();
+            if (r.Error == null && r.IsNewer) OnUpdateResult(r, true);
+        }
+
+        // Tự tải và cài nếu bật "Tự cài" và loop đang tắt (không cắt ngang lúc đang dán).
+        void TryAutoInstall()
+        {
+            if (installing || update == null || !update.IsNewer || !store.AutoInstallUpdates || store.Enabled) return;
+            InstallUpdate();
+        }
+
+        async void InstallUpdate()
+        {
+            if (installing || update == null) return;
+            installing = true;
+            updAction.Enabled = false;
+            ShowUpdateInfo("Đang tải bản " + update.Version + "…", null, null);
+            var err = await Updater.DownloadAndLaunchAsync(update.AssetUrl);
+            if (err == null) { ExitApp(); return; }
+            installing = false;
+            ShowUpdateInfo(err, "Thử lại", null);
+        }
+
         void OnUpdateResult(Updater.Result r, bool silent)
         {
             if (r.Error != null) { if (!silent) ShowUpdateInfo(r.Error, "Thử lại", null); return; }
             update = r;
             if (r.IsNewer)
             {
-                ShowUpdateInfo("Có bản mới " + r.Version + " (bạn đang dùng " + Updater.CurrentVersion + ").", "Cập nhật && mở lại", "Mở GitHub");
+                ShowUpdateInfo("Có bản mới " + r.Version + " (bạn đang dùng " + Updater.CurrentVersion + ")." +
+                    (store.AutoInstallUpdates && store.Enabled ? " Sẽ tự cài khi bạn tắt loop." : ""),
+                    "Cập nhật && mở lại", "Mở GitHub");
+                if (store.AutoInstallUpdates && !store.Enabled) { TryAutoInstall(); return; }
                 if (silent && !Visible)
                     tray.ShowBalloonTip(5000, "Loop Paste", "Có bản mới " + r.Version + ". Mở cửa sổ để cập nhật.", ToolTipIcon.Info);
             }

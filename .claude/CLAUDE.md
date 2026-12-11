@@ -5,7 +5,7 @@ App macOS (SwiftUI, universal arm64+x86_64, tối thiểu macOS 13) + bản Wind
 ## Cấu trúc
 - `Sources/Model.swift` — `Item` (count tổng + sessionCount lần bật này), `Session`, `Scenario`, `PasteMonitor` (CGEventTap listenOnly bắt ⌘V), `Store` (các kịch bản, kịch bản đang chọn, con trỏ, bật/tắt, lưu JSON, chuyển dữ liệu bản 1.0).
 - `Sources/Views.swift` — NavigationSplitView: thanh bên kịch bản, chi tiết (header + ô đếm lần bật, banner quyền/cập nhật, danh sách), sheet nhập nhiều dòng, sheet lịch sử, menu thanh menu.
-- `Sources/Updater.swift` — kiểm tra `releases/latest` của repo `LPUpdateRepo` (Info.plist), tải `*-macOS.zip`, giải nén bằng ditto, script sh chờ app thoát → thay thế → mở lại.
+- `Sources/Updater.swift` — kiểm tra `releases/latest` của repo `LPUpdateRepo` (Info.plist), tải `*-macOS.zip`, giải nén bằng ditto, script sh chờ app thoát → thay thế → mở lại. Tự kiểm tra mỗi 6 giờ (timer 1 giờ); tuỳ chọn `autoInstallUpdates` (mặc định bật) tự cài khi loop tắt, đang bật thì chờ `store.$enabled` về false. Windows làm tương tự trong `MainForm` (AutoCheck/TryAutoInstall).
 - `Sources/App.swift` — `@main`, WindowGroup + MenuBarExtra, đóng cửa sổ vẫn chạy.
 - `build.sh` — build bằng `swiftc` (không cần Xcode), ghép lipo, ghi phiên bản từ `VERSION` vào Info.plist, ký ad-hoc → `Loop Paste.app`.
 - `windows/` — `Model.cs` (Store tương đương), `Program.cs` (Main, single-instance, hook WH_KEYBOARD_LL bắt Ctrl+V, Updater: tải `*-Windows.exe` → chạy `--apply-update` chép đè rồi mở lại), `MainForm.cs` (giao diện + khay hệ thống), `build.sh` (dotnet build net45; tải SDK tạm nếu thiếu; sinh `BuildInfo.cs` từ VERSION + LP_REPO) → `windows/dist/LoopPaste.exe`.

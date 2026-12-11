@@ -6,8 +6,9 @@ Mỗi lần bấm ⌘V (Windows: Ctrl+V) dán một nội dung khác trong danh 
   bộ đếm và lịch sử riêng, lưu thành **một file JSON riêng**. Đổi kịch bản khi đang bật sẽ tự tắt loop trước.
 - **Đếm theo từng lần bật**: mỗi lần bật loop là một phiên mới — cột/ô “lần bật này” đếm lại từ 0, cột “tổng” vẫn cộng dồn.
   Menu ⋯ → *Lịch sử các lần bật* xem từng phiên (giờ bắt đầu, thời lượng, số lần dán).
-- **Cập nhật qua GitHub**: tự kiểm tra mỗi ngày (tắt được trong menu ⋯) hoặc bấm *Kiểm tra cập nhật…*;
-  có bản mới thì bấm *Cập nhật & mở lại* — app tự tải, thay thế và mở lại.
+- **Cập nhật qua GitHub**: tự kiểm tra mỗi 6 giờ (tắt được trong menu ⋯) hoặc bấm *Kiểm tra cập nhật…*.
+  Bật *Tự cài bản mới* (mặc định) thì app tự tải, thay thế và mở lại khi loop đang tắt; đang bật loop thì chờ đến lúc tắt.
+  Tắt tuỳ chọn này thì bấm *Cập nhật & mở lại* khi thấy thông báo.
 - **Bản Windows 8 trở lên**: một file `LoopPaste.exe` (.NET Framework 4.5 có sẵn trong Windows 8+), không cần cài đặt.
 
 ## macOS
@@ -15,7 +16,7 @@ Mỗi lần bấm ⌘V (Windows: Ctrl+V) dán một nội dung khác trong danh 
 - Build: `./build.sh` (swiftc, universal arm64+x86_64). Icon: `swift tools/make_icon.swift <thư-mục-tạm>` rồi `iconutil`.
 - Dữ liệu: `~/Library/Application Support/LoopPaste/settings.json` + `scenarios/<id>.json`
   (bản 1.0 dùng `data.json` → tự chuyển thành “Kịch bản 1”, file cũ đổi tên `data.json.bak`).
-- Sau khi tự cập nhật, macOS có thể yêu cầu cấp lại quyền *Giám sát đầu vào* (app ký ad-hoc).
+- Nên đặt app trong thư mục *Ứng dụng* (tài khoản admin ghi được nên tự cập nhật được). App ký với danh tính cố định nên cập nhật không mất quyền *Giám sát đầu vào*.
 
 ## Windows
 - Chép `LoopPaste.exe` vào thư mục có quyền ghi (Desktop, Documents…; **không** để trong Program Files để tự cập nhật được), chạy là dùng.

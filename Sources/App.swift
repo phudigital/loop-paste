@@ -9,8 +9,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct LoopPasteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var store = Store()
-    @StateObject private var updater = Updater()
+    @StateObject private var store: Store
+    @StateObject private var updater: Updater
+
+    init() {
+        let s = Store()
+        _store = StateObject(wrappedValue: s)
+        _updater = StateObject(wrappedValue: Updater(store: s))   // tự kiểm tra/tự cài kể cả khi cửa sổ đang đóng
+    }
 
     var body: some Scene {
         WindowGroup("Loop Paste", id: "main") {
