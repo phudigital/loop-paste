@@ -112,6 +112,7 @@ struct ScenarioDetail: View {
     @State private var showHistory = false
     @State private var confirmResetCounts = false
     @State private var confirmClear = false
+    @State private var confirmShuffle = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -151,6 +152,10 @@ struct ScenarioDetail: View {
             Button("Xoá bộ đếm", role: .destructive) { store.resetAllCounts() }
             Button("Huỷ", role: .cancel) {}
         } message: { Text("Số lần dán (lần này và tổng) của mọi nội dung trong kịch bản này về 0, lịch sử các lần bật bị xoá. Danh sách nội dung được giữ nguyên.") }
+        .alert("Trộn ngẫu nhiên thứ tự?", isPresented: $confirmShuffle) {
+            Button("Trộn") { store.shuffle() }
+            Button("Huỷ", role: .cancel) {}
+        } message: { Text("Thứ tự \(store.items.count) nội dung của kịch bản này sẽ được xáo ngẫu nhiên (thứ tự cũ không lấy lại được), dán tiếp từ dòng đầu. Bộ đếm được giữ nguyên. Nên xuất file .txt trước nếu muốn giữ thứ tự cũ.") }
         .alert("Xoá toàn bộ danh sách?", isPresented: $confirmClear) {
             Button("Xoá tất cả", role: .destructive) { store.clearAll() }
             Button("Huỷ", role: .cancel) {}
@@ -169,11 +174,18 @@ struct ScenarioDetail: View {
                 .onSubmit(addNew)
             Button("Thêm", action: addNew).disabled(newText.trimmingCharacters(in: .whitespaces).isEmpty)
             Button { showImport = true } label: { Label("Nhập nhiều dòng", systemImage: "square.and.arrow.down") }
+            Button { confirmShuffle = true } label: { Label("Trộn", systemImage: "shuffle") }
+                .disabled(store.items.count < 2)
+                .help("RANDOM: trộn ngẫu nhiên thứ tự các nội dung")
             Menu {
                 Button("Nhập từ file .txt…", action: importFile)
+                Button("Xuất danh sách ra file .txt…") { exportFile(withCounts: false) }.disabled(store.items.isEmpty)
+                Button("Xuất kèm bộ đếm ra file .txt…") { exportFile(withCounts: true) }.disabled(store.items.isEmpty)
                 Button("Lịch sử các lần bật…") { showHistory = true }
                 Divider()
                 Toggle("Quay vòng khi hết danh sách", isOn: $store.wrap)
+                Button("Trộn ngẫu nhiên thứ tự…") { confirmShuffle = true }.disabled(store.items.count < 2)
+                Toggle("RANDOM: tự trộn lại sau mỗi vòng", isOn: $store.shuffleEachLoop).disabled(!store.wrap)
                 Divider()
                 Button("Xoá bộ đếm…") { confirmResetCounts = true }
                 Button("Xoá toàn bộ danh sách…") { confirmClear = true }
@@ -203,6 +215,23 @@ struct ScenarioDetail: View {
         guard panel.runModal() == .OK, let url = panel.url,
               let text = try? String(contentsOf: url, encoding: .utf8) else { return }
         store.addLines(text, replace: false)
+    }
+
+    private func exportFile(withCounts: Bool) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        let base = (store.active?.name ?? "Loop Paste").replacingOccurrences(of: "/", with: "-")
+        panel.nameFieldStringValue = base + (withCounts ? " - bo dem" : "") + ".txt"
+        panel.title = withCounts ? "Xuất danh sách kèm bộ đếm" : "Xuất danh sách"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try store.exportText(withCounts: withCounts).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Không ghi được file"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
     }
 }
 

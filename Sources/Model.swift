@@ -51,6 +51,8 @@ struct Scenario: Identifiable, Codable, Equatable {
     var items: [Item] = []
     var currentID: UUID?
     var wrap: Bool = true
+    /// RANDOM: mỗi khi đi hết một vòng thì tự trộn lại thứ tự.
+    var shuffleEachLoop: Bool = false
     var sessions: [Session] = []
 
     init(name: String, items: [Item] = []) {
@@ -66,6 +68,7 @@ struct Scenario: Identifiable, Codable, Equatable {
         items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
         currentID = try c.decodeIfPresent(UUID.self, forKey: .currentID)
         wrap = try c.decodeIfPresent(Bool.self, forKey: .wrap) ?? true
+        shuffleEachLoop = try c.decodeIfPresent(Bool.self, forKey: .shuffleEachLoop) ?? false
         sessions = try c.decodeIfPresent([Session].self, forKey: .sessions) ?? []
     }
 
@@ -246,6 +249,11 @@ final class Store: ObservableObject {
         set { if let a = activeIndex { scenarios[a].wrap = newValue } }
     }
 
+    var shuffleEachLoop: Bool {
+        get { activeIndex.map { scenarios[$0].shuffleEachLoop } ?? false }
+        set { if let a = activeIndex { scenarios[a].shuffleEachLoop = newValue } }
+    }
+
     var sessions: [Session] { active?.sessions ?? [] }
 
     var currentIndex: Int? { items.firstIndex { $0.id == currentID } }
@@ -418,6 +426,7 @@ final class Store: ObservableObject {
         if next < s.items.count {
             s.currentID = s.items[next].id
         } else if s.wrap {
+            if s.shuffleEachLoop { Self.reshuffle(&s.items, avoidingFirst: s.items[i].id) }
             s.currentID = s.items[0].id
         } else {
             s.currentID = s.items[0].id
@@ -458,6 +467,37 @@ final class Store: ObservableObject {
     func testAlert() {
         AlertHUD.shared.show(title: "Đã dán \(alertPastesEvery) lần", subtitle: "Thử cảnh báo · \(active?.name ?? "")",
                              sound: alertSound)
+    }
+
+    // MARK: Trộn ngẫu nhiên / xuất file
+
+    /// Trộn ngẫu nhiên thứ tự các nội dung của kịch bản đang chọn; con trỏ về dòng đầu (bộ đếm giữ nguyên).
+    func shuffle() {
+        guard let a = activeIndex, scenarios[a].items.count > 1 else { return }
+        var s = scenarios[a]
+        Self.reshuffle(&s.items, avoidingFirst: nil)
+        s.currentID = s.items.first?.id
+        scenarios[a] = s
+        finished = false
+        if enabled { publishCurrent() }
+    }
+
+    /// Trộn mảng; nếu có `avoidingFirst` thì tránh để nội dung vừa dán đứng đầu (không dán trùng 2 lần liền).
+    static func reshuffle(_ items: inout [Item], avoidingFirst id: UUID?) {
+        guard items.count > 1 else { return }
+        items.shuffle()
+        if let id = id, items[0].id == id { items.swapAt(0, Int.random(in: 1..<items.count)) }
+    }
+
+    /// Nội dung file .txt: mỗi dòng một nội dung (nhập lại được), hoặc kèm bộ đếm (cách nhau bằng tab).
+    func exportText(withCounts: Bool) -> String {
+        let lines: [String]
+        if withCounts {
+            lines = ["Nội dung\tLần bật này\tTổng"] + items.map { "\($0.text)\t\($0.sessionCount)\t\($0.count)" }
+        } else {
+            lines = items.map(\.text)
+        }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     // MARK: Chỉnh sửa danh sách

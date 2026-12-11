@@ -36,7 +36,7 @@ namespace LoopPaste
         readonly TextBox newText = new TextBox();
         readonly Label stats = new Label();
         readonly ContextMenuStrip optMenu = new ContextMenuStrip();
-        ToolStripMenuItem miWrap;
+        ToolStripMenuItem miWrap, miShuffleLoop;
 
         static readonly Font UiFont = new Font("Segoe UI", 9.5f);
         static readonly Font BoldFont = new Font(UiFont, FontStyle.Bold);
@@ -250,19 +250,21 @@ namespace LoopPaste
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 64, Padding = new Padding(10, 6, 10, 8) };
             stats.Dock = DockStyle.Top; stats.Height = 18; stats.TextAlign = ContentAlignment.MiddleRight;
             stats.ForeColor = Color.DimGray; stats.Font = new Font(UiFont.FontFamily, 8f);
-            var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1 };
+            var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1 };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            for (int i = 0; i < 3; i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int i = 0; i < 4; i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             newText.Dock = DockStyle.Fill;
             newText.Margin = new Padding(0, 5, 6, 0);
             newText.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; AddNew(); } };
             SetCue(newText, "Thêm nội dung mới (1 dòng), nhấn Enter…");
             var addBtn = MakeButton("Thêm", (s, e) => AddNew());
             var importBtn = MakeButton("Nhập nhiều dòng…", (s, e) => ShowImport());
+            var shuffleBtn = MakeButton("Trộn ngẫu nhiên", (s, e) => ConfirmShuffle());
+            tip.SetToolTip(shuffleBtn, "RANDOM: trộn ngẫu nhiên thứ tự các nội dung");
             var optBtn = MakeButton("Tuỳ chọn ▾", null);
             optBtn.Click += (s, e) => optMenu.Show(optBtn, new Point(0, optBtn.Height));
             row.Controls.Add(newText, 0, 0); row.Controls.Add(addBtn, 1, 0);
-            row.Controls.Add(importBtn, 2, 0); row.Controls.Add(optBtn, 3, 0);
+            row.Controls.Add(importBtn, 2, 0); row.Controls.Add(shuffleBtn, 3, 0); row.Controls.Add(optBtn, 4, 0);
             footer.Controls.Add(row);
             footer.Controls.Add(stats);
             BuildOptionsMenu();
@@ -279,10 +281,14 @@ namespace LoopPaste
         void BuildOptionsMenu()
         {
             optMenu.Items.Add("Nhập từ file .txt…", null, (s, e) => ImportFile());
+            optMenu.Items.Add("Xuất danh sách ra file .txt…", null, (s, e) => ExportFile(false));
+            optMenu.Items.Add("Xuất kèm bộ đếm ra file .txt…", null, (s, e) => ExportFile(true));
             optMenu.Items.Add("Lịch sử các lần bật…", null, (s, e) => ShowHistory());
             optMenu.Items.Add(new ToolStripSeparator());
             miWrap = new ToolStripMenuItem("Quay vòng khi hết danh sách", null, (s, e) => store.SetWrap(!store.Active.Wrap));
-            optMenu.Items.AddRange(new ToolStripItem[] { miWrap, new ToolStripSeparator() });
+            miShuffleLoop = new ToolStripMenuItem("RANDOM: tự trộn lại sau mỗi vòng", null,
+                (s, e) => store.SetShuffleEachLoop(!store.Active.ShuffleEachLoop));
+            optMenu.Items.AddRange(new ToolStripItem[] { miWrap, miShuffleLoop, new ToolStripSeparator() });
             optMenu.Items.Add("Xoá bộ đếm…", null, (s, e) =>
             {
                 if (Confirm("Xoá toàn bộ bộ đếm?", "Số lần dán (lần này và tổng) của mọi nội dung trong kịch bản này về 0, lịch sử các lần bật bị xoá. Danh sách nội dung được giữ nguyên."))
@@ -302,6 +308,8 @@ namespace LoopPaste
             optMenu.Opening += (s, e) =>
             {
                 miWrap.Checked = store.Active != null && store.Active.Wrap;
+                miShuffleLoop.Checked = store.Active != null && store.Active.ShuffleEachLoop;
+                miShuffleLoop.Enabled = store.Active != null && store.Active.Wrap;
             };
         }
 
@@ -508,6 +516,27 @@ namespace LoopPaste
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try { store.AddLines(File.ReadAllText(dlg.FileName, Encoding.UTF8), false); }
                 catch (Exception ex) { MessageBox.Show(this, "Không đọc được file: " + ex.Message, "Loop Paste"); }
+            }
+        }
+
+        void ConfirmShuffle()
+        {
+            if (store.Items.Count < 2) return;
+            if (Confirm("Trộn ngẫu nhiên thứ tự?", "Thứ tự " + store.Items.Count + " nội dung của kịch bản này sẽ được xáo ngẫu nhiên (thứ tự cũ không lấy lại được), dán tiếp từ dòng đầu. Bộ đếm được giữ nguyên.\n\nNên xuất file .txt trước nếu muốn giữ thứ tự cũ."))
+                store.Shuffle();
+        }
+
+        void ExportFile(bool withCounts)
+        {
+            if (store.Items.Count == 0) { MessageBox.Show(this, "Danh sách đang trống.", "Loop Paste"); return; }
+            var name = store.Active != null ? store.Active.Name : "Loop Paste";
+            foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '-');
+            using (var dlg = new SaveFileDialog { Filter = "Văn bản (*.txt)|*.txt", FileName = name + (withCounts ? " - bo dem" : "") + ".txt",
+                Title = withCounts ? "Xuất danh sách kèm bộ đếm" : "Xuất danh sách" })
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                try { File.WriteAllText(dlg.FileName, store.ExportText(withCounts), new UTF8Encoding(true)); }
+                catch (Exception ex) { MessageBox.Show(this, "Không ghi được file: " + ex.Message, "Loop Paste"); }
             }
         }
 

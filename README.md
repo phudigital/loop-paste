@@ -6,6 +6,9 @@ Mỗi lần bấm ⌘V (Windows: Ctrl+V) dán một nội dung khác trong danh 
   bộ đếm và lịch sử riêng, lưu thành **một file JSON riêng**. Đổi kịch bản khi đang bật sẽ tự tắt loop trước.
 - **Đếm theo từng lần bật**: mỗi lần bật loop là một phiên mới — cột/ô “lần bật này” đếm lại từ 0, cột “tổng” vẫn cộng dồn.
   Menu ⋯ → *Lịch sử các lần bật* xem từng phiên (giờ bắt đầu, thời lượng, số lần dán).
+- **RANDOM**: nút *Trộn* xáo ngẫu nhiên thứ tự nội dung (bộ đếm giữ nguyên, dán tiếp từ dòng đầu);
+  tuỳ chọn *Tự trộn lại sau mỗi vòng* trong menu ⋯ (mỗi kịch bản riêng, không để dòng vừa dán đứng đầu vòng mới).
+- **Xuất file .txt** (menu ⋯): danh sách mỗi dòng một nội dung (nhập lại được), hoặc kèm bộ đếm (tab: nội dung, lần bật này, tổng).
 - **Cảnh báo** (Cài đặt, ⌘,): cứ mỗi N lần dán và/hoặc mỗi N vòng danh sách trong lần bật hiện tại thì hiện bảng nổi
   phía trên màn hình (không lấy focus app đang dán) kèm âm thanh; có thể tự tắt loop khi đạt số vòng.
   Cài đặt còn có độ trễ nạp nội dung kế, tiếng "tink", tự kiểm tra / tự cài bản mới.

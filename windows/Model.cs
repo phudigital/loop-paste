@@ -47,6 +47,7 @@ namespace LoopPaste
         [DataMember(Name = "items")] public List<Item> Items = new List<Item>();
         [DataMember(Name = "currentID")] public Guid? CurrentId;
         [DataMember(Name = "wrap")] public bool Wrap = true;
+        [DataMember(Name = "shuffleEachLoop")] public bool ShuffleEachLoop;   // RANDOM: hết mỗi vòng tự trộn lại
         [DataMember(Name = "sessions")] public List<Session> Sessions = new List<Session>();
 
         public int TotalPastes { get { return Items.Sum(i => i.Count); } }
@@ -402,7 +403,11 @@ namespace LoopPaste
             bool stop = CheckAlerts(a, last, completedLoop);
 
             if (next < a.Items.Count) a.CurrentId = a.Items[next].Id;
-            else if (a.Wrap) a.CurrentId = a.Items[0].Id;
+            else if (a.Wrap)
+            {
+                if (a.ShuffleEachLoop) Reshuffle(a.Items, a.Items[i].Id);
+                a.CurrentId = a.Items[0].Id;
+            }
             else
             {
                 a.CurrentId = a.Items[0].Id;
@@ -561,6 +566,50 @@ namespace LoopPaste
         }
 
         public void SetWrap(bool v) { var a = Active; if (a != null) { a.Wrap = v; Touch(a); } }
+        public void SetShuffleEachLoop(bool v) { var a = Active; if (a != null) { a.ShuffleEachLoop = v; Touch(a); } }
+
+        static readonly Random rng = new Random();
+
+        /// <summary>Trộn (Fisher–Yates); nếu có avoidFirst thì tránh để nội dung vừa dán đứng đầu.</summary>
+        static void Reshuffle(List<Item> items, Guid? avoidFirst)
+        {
+            if (items.Count < 2) return;
+            for (int k = items.Count - 1; k > 0; k--)
+            {
+                int j = rng.Next(k + 1);
+                var t = items[k]; items[k] = items[j]; items[j] = t;
+            }
+            if (avoidFirst.HasValue && items[0].Id == avoidFirst.Value)
+            {
+                int j = rng.Next(1, items.Count);
+                var t = items[0]; items[0] = items[j]; items[j] = t;
+            }
+        }
+
+        /// <summary>Trộn ngẫu nhiên thứ tự nội dung của kịch bản đang chọn; con trỏ về dòng đầu, bộ đếm giữ nguyên.</summary>
+        public void Shuffle()
+        {
+            var a = Active; if (a == null || a.Items.Count < 2) return;
+            Reshuffle(a.Items, null);
+            a.CurrentId = a.Items[0].Id;
+            Finished = false;
+            if (Enabled) PublishCurrent();
+            Touch(a);
+        }
+
+        /// <summary>Nội dung file .txt: mỗi dòng một nội dung (nhập lại được), hoặc kèm bộ đếm (cách nhau bằng tab).</summary>
+        public string ExportText(bool withCounts)
+        {
+            var sb = new StringBuilder();
+            if (withCounts) sb.Append("Nội dung\tLần bật này\tTổng\r\n");
+            foreach (var it in Items)
+            {
+                sb.Append(it.Text);
+                if (withCounts) sb.Append('\t').Append(it.SessionCount).Append('\t').Append(it.Count);
+                sb.Append("\r\n");
+            }
+            return sb.ToString();
+        }
         public void SetSound(bool v) { Sound = v; ScheduleSave(); }
         public void SetAutoCheck(bool v) { AutoCheckUpdates = v; ScheduleSave(); }
         public void SetAutoInstall(bool v) { AutoInstallUpdates = v; ScheduleSave(); Notify(); }
