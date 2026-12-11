@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- .NET Framework 4.5 có sẵn trong Windows 8 trở lên → chỉ cần một file LoopPaste.exe. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net45</TargetFramework>
+    <AssemblyName>LoopPaste</AssemblyName>
+    <RootNamespace>LoopPaste</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Product>Loop Paste</Product>
+    <Company>PDL</Company>
+    <Description>Mỗi lần Ctrl+V dán một nội dung khác trong danh sách</Description>
+    <Version>$(LoopPasteVersion)</Version>
+    <DebugType>none</DebugType>
+    <Prefer32Bit>false</Prefer32Bit>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs;Model.cs;MainForm.cs;BuildInfo.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+</Project>

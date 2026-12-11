@@ -1,0 +1,7 @@
+.DS_Store
+/Loop Paste.app/
+/windows/dist/
+/windows/bin/
+/windows/obj/
+/windows/BuildInfo.cs
+.claude/settings.local.json
