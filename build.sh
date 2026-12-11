@@ -21,5 +21,8 @@ VER="$(tr -d '[:space:]' < VERSION)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VER" -c "Set :CFBundleVersion $VER" "$APP/Contents/Info.plist"
 [ -n "${LP_REPO:-}" ] && /usr/libexec/PlistBuddy -c "Set :LPUpdateRepo $LP_REPO" "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-codesign --force --sign - "$APP"
+# Ký ad-hoc kèm "designated requirement" cố định theo bundle id: macOS nhận ra đây vẫn là cùng một app
+# sau mỗi lần build/cập nhật, nên không bắt cấp lại quyền Giám sát đầu vào (mặc định ad-hoc gắn theo mã băm, đổi mỗi lần build).
+BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+codesign --force --sign - --requirements "=designated => identifier \"$BID\"" "$APP"
 echo "OK → $PWD/$APP (v$VER)"

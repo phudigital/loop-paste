@@ -22,7 +22,7 @@ App macOS (SwiftUI, universal arm64+x86_64, tối thiểu macOS 13) + bản Wind
 
 ## Lưu ý khi sửa
 - Build: `./build.sh`. Compile với `-swift-version 5`. Chỉ dùng API macOS 13 (`onChange` một tham số).
-- Ký ad-hoc nên đổi đường dẫn/build lại có thể phải cấp lại quyền Giám sát đầu vào.
+- Ký ad-hoc kèm designated requirement cố định (`identifier "vn.pdl.looppaste"`) để build lại/cập nhật không mất quyền Giám sát đầu vào. Đừng bỏ `--requirements` trong build.sh.
 - Giao diện toàn tiếng Việt.
 - Windows: chỉ dùng API có trong .NET Framework 4.5 / C# 7.3 (không ValueTuple, không Array.Empty) để chạy được trên Windows 8.
 - Phát hành: tăng `VERSION` → `./release.sh "ghi chú"`; tên file đính kèm phải kết thúc `-macOS.zip` / `-Windows.exe`.
