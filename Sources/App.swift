@@ -47,11 +47,15 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Kịch bản mới") { store.addScenario() }.keyboardShortcut("n")
         }
+        CommandGroup(replacing: .importExport) {
+            Button("Sao lưu tất cả kịch bản…") { BackupActions.exportAll(store) }.keyboardShortcut("s", modifiers: [.command, .shift])
+            Button("Khôi phục từ bản sao lưu…") { BackupActions.restorePicking(store) }
+        }
         CommandGroup(after: .appInfo) {
             Button("Kiểm tra cập nhật…") { updater.check() }
         }
         CommandGroup(replacing: .appSettings) {
-            Button("Cài đặt…") { openWindow(id: "settings") }.keyboardShortcut(",")
+            Button("Cài đặt…") { openSettingsWindow(openWindow) }.keyboardShortcut(",")
         }
     }
 }

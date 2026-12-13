@@ -80,6 +80,22 @@ namespace LoopPaste
         [DataMember(Name = "alertLoopsStop")] public bool? AlertLoopsStop;
         [DataMember(Name = "alertSound")] public bool? AlertSound;
         [DataMember(Name = "publishDelay")] public double? PublishDelay;   // giây
+        // Thêm ở 2.3.0
+        [DataMember(Name = "autoBackup")] public bool? AutoBackup;
+        [DataMember(Name = "lastAutoBackup")] public string LastAutoBackup;
+    }
+
+    /// <summary>File sao lưu toàn bộ (mọi kịch bản + cài đặt). Cùng định dạng với bản macOS.</summary>
+    [DataContract]
+    public class Backup
+    {
+        [DataMember(Name = "app")] public string App = "LoopPaste";
+        [DataMember(Name = "format")] public int Format = 1;
+        [DataMember(Name = "created")] public string Created;
+        [DataMember(Name = "appVersion")] public string AppVersion;
+        [DataMember(Name = "platform")] public string Platform;
+        [DataMember(Name = "settings")] public Settings Settings;
+        [DataMember(Name = "scenarios")] public List<Scenario> Scenarios;
     }
 
     public static class Util
@@ -179,6 +195,9 @@ namespace LoopPaste
         public bool AlertLoopsStop;     // đạt số vòng cảnh báo thì tự tắt loop
         public bool AlertSound = true;
         public double PublishDelay = 0.25;   // giây trước khi nạp nội dung kế vào clipboard
+        public bool AutoBackup = true;       // tự sao lưu mỗi ngày vào thư mục backups (giữ 14 bản)
+        public DateTime? LastAutoBackup;
+        public readonly string BackupDir;
 
         /// <summary>Cảnh báo cần hiện: (tiêu đề, dòng phụ).</summary>
         public event Action<string, string> Alert;
@@ -195,6 +214,7 @@ namespace LoopPaste
         readonly HashSet<Guid> dirty = new HashSet<Guid>();
         readonly Timer saveTimer = new Timer { Interval = 400 };
         readonly Timer publishTimer = new Timer { Interval = 250 };
+        readonly Timer backupTimer = new Timer { Interval = 3600 * 1000 };
         bool pendingPublish;
 
         public Store()
@@ -202,6 +222,7 @@ namespace LoopPaste
             dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LoopPaste");
             scenarioDir = Path.Combine(dir, "scenarios");
             settingsPath = Path.Combine(dir, "settings.json");
+            BackupDir = Path.Combine(dir, "backups");
             Directory.CreateDirectory(scenarioDir);
             saveTimer.Tick += (s, e) => SaveNow();
             publishTimer.Tick += (s, e) =>
@@ -212,6 +233,9 @@ namespace LoopPaste
                 Notify();
             };
             Load();
+            AutoBackupIfDue();
+            backupTimer.Tick += (s, e) => AutoBackupIfDue();
+            backupTimer.Start();
         }
 
         // ---------- Truy vấn ----------
@@ -660,6 +684,8 @@ namespace LoopPaste
             AlertSound = st.AlertSound ?? true;
             PublishDelay = Math.Min(2, Math.Max(0.05, st.PublishDelay ?? 0.25));
             publishTimer.Interval = (int)(PublishDelay * 1000);
+            AutoBackup = st.AutoBackup ?? true;
+            LastAutoBackup = Util.ParseIso(st.LastAutoBackup);
             if (created) { foreach (var s in Scenarios) dirty.Add(s.Id); SaveNow(); }
         }
 
@@ -670,7 +696,12 @@ namespace LoopPaste
             saveTimer.Stop();
             foreach (var s in Scenarios.Where(x => dirty.Contains(x.Id))) Util.WriteJson(ScenarioPath(s.Id), s);
             dirty.Clear();
-            Util.WriteJson(settingsPath, new Settings
+            Util.WriteJson(settingsPath, CurrentSettings());
+        }
+
+        Settings CurrentSettings()
+        {
+            return new Settings
             {
                 Order = Scenarios.Select(s => s.Id).ToList(),
                 ActiveId = ActiveId,
@@ -681,8 +712,126 @@ namespace LoopPaste
                 AlertPastesOn = AlertPastesOn, AlertPastesEvery = AlertPastesEvery,
                 AlertLoopsOn = AlertLoopsOn, AlertLoopsEvery = AlertLoopsEvery,
                 AlertLoopsStop = AlertLoopsStop, AlertSound = AlertSound,
-                PublishDelay = PublishDelay
-            });
+                PublishDelay = PublishDelay,
+                AutoBackup = AutoBackup,
+                LastAutoBackup = LastAutoBackup.HasValue ? Util.Iso(LastAutoBackup.Value) : null
+            };
+        }
+
+        // ---------- Sao lưu / khôi phục toàn bộ ----------
+
+        public static string BackupFileName(string suffix = "")
+        {
+            return "LoopPaste-saoluu-" + DateTime.Now.ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture) + suffix + ".json";
+        }
+
+        /// <summary>Ghi toàn bộ kịch bản + cài đặt ra một file JSON (ném lỗi nếu không ghi được).</summary>
+        public void WriteBackup(string path)
+        {
+            var st = CurrentSettings();
+            st.LastUpdateCheck = null; st.LastAutoBackup = null;
+            var b = new Backup { Created = Util.Iso(DateTime.Now), AppVersion = Updater.CurrentVersion, Platform = "Windows",
+                Settings = st, Scenarios = Scenarios };
+            // Đang bật loop: ghi lần bật hiện tại như đã kết thúc, để bản sao lưu tự nhất quán.
+            var run = RunningSession;
+            if (run != null) run.EndIso = Util.Iso(DateTime.Now);
+            try
+            {
+                var tmp = path + ".tmp";
+                using (var fs = File.Create(tmp))
+                    new DataContractJsonSerializer(typeof(Backup)).WriteObject(fs, b);
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(tmp, path);
+            }
+            finally { if (run != null) run.EndIso = null; }
+        }
+
+        /// <summary>Đọc file sao lưu; trả null và thông điệp lỗi nếu không hợp lệ.</summary>
+        public static Backup ReadBackup(string path, out string error)
+        {
+            error = null;
+            var b = Util.ReadJson<Backup>(path);
+            if (b == null || b.App != "LoopPaste" || b.Scenarios == null)
+            { error = "File này không phải bản sao lưu của Loop Paste (hoặc đã bị hỏng)."; return null; }
+            if (b.Format > 1)
+            { error = "Bản sao lưu được tạo bởi phiên bản Loop Paste mới hơn. Hãy cập nhật app rồi thử lại."; return null; }
+            return b;
+        }
+
+        /// <summary>Khôi phục: replace=false thêm các kịch bản vào cuối (đổi tên nếu trùng); replace=true thay toàn bộ
+        /// kịch bản và cài đặt, sau khi tự sao lưu dữ liệu hiện tại vào thư mục backups. Trả về số kịch bản.</summary>
+        public int RestoreBackup(Backup b, bool replace)
+        {
+            if (Enabled) SetEnabled(false);
+            Finished = false; ForeignClipboard = false;
+            var incoming = b.Scenarios.Where(s => s != null).ToList();
+            foreach (var s in incoming)
+            {
+                var last = s.Sessions.LastOrDefault();
+                if (last != null && last.EndIso == null) last.EndIso = last.StartIso;
+                EnsureCurrent(s);
+            }
+            if (!replace)
+            {
+                Guid? first = null;
+                foreach (var s in incoming)
+                {
+                    if (Scenarios.Any(x => x.Id == s.Id)) s.Id = Guid.NewGuid();
+                    s.Name = UniqueName(s.Name);
+                    if (first == null) first = s.Id;
+                    Scenarios.Add(s); dirty.Add(s.Id);
+                }
+                if (first.HasValue) ActiveId = first;
+            }
+            else
+            {
+                Directory.CreateDirectory(BackupDir);
+                WriteBackup(Path.Combine(BackupDir, BackupFileName("-truoc-khi-khoi-phuc")));
+                if (incoming.Count == 0) return 0;
+                foreach (var old in Scenarios) { try { File.Delete(ScenarioPath(old.Id)); } catch { } }
+                Scenarios = incoming;
+                dirty.Clear(); foreach (var s in Scenarios) dirty.Add(s.Id);
+                var st = b.Settings;
+                ActiveId = st != null && Scenarios.Any(s => s.Id == st.ActiveId) ? st.ActiveId : Scenarios[0].Id;
+                if (st != null)
+                {
+                    Sound = st.Sound;
+                    AlertPastesOn = st.AlertPastesOn ?? AlertPastesOn;
+                    AlertPastesEvery = Math.Max(1, st.AlertPastesEvery ?? AlertPastesEvery);
+                    AlertLoopsOn = st.AlertLoopsOn ?? AlertLoopsOn;
+                    AlertLoopsEvery = Math.Max(1, st.AlertLoopsEvery ?? AlertLoopsEvery);
+                    AlertLoopsStop = st.AlertLoopsStop ?? AlertLoopsStop;
+                    AlertSound = st.AlertSound ?? AlertSound;
+                    PublishDelay = Math.Min(2, Math.Max(0.05, st.PublishDelay ?? PublishDelay));
+                    ApplySettings();
+                }
+            }
+            SaveNow(); Notify();
+            return incoming.Count;
+        }
+
+        /// <summary>Các file trong thư mục sao lưu, mới nhất trước.</summary>
+        public List<string> AutoBackups()
+        {
+            if (!Directory.Exists(BackupDir)) return new List<string>();
+            return Directory.GetFiles(BackupDir, "*.json").OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>Mỗi ngày một bản, giữ 14 bản tự động gần nhất.</summary>
+        public void AutoBackupIfDue(bool force = false)
+        {
+            if (!force && !AutoBackup) return;
+            if (!force && LastAutoBackup.HasValue && (DateTime.Now - LastAutoBackup.Value).TotalHours < 20) return;
+            try
+            {
+                Directory.CreateDirectory(BackupDir);
+                WriteBackup(Path.Combine(BackupDir, BackupFileName()));
+            }
+            catch { return; }
+            LastAutoBackup = DateTime.Now;
+            ScheduleSave();
+            foreach (var old in AutoBackups().Where(f => !f.Contains("truoc-khi")).Skip(14))
+                try { File.Delete(old); } catch { }
         }
 
         public void Shutdown()

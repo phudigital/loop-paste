@@ -1,5 +1,6 @@
 // Loop Paste cho Windows — giao diện (WinForms, .NET Framework 4.5, chạy trên Windows 8 trở lên).
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -35,8 +36,13 @@ namespace LoopPaste
         // Chân
         readonly TextBox newText = new TextBox();
         readonly Label stats = new Label();
-        readonly ContextMenuStrip optMenu = new ContextMenuStrip();
-        ToolStripMenuItem miWrap, miShuffleLoop;
+        readonly ContextMenuStrip clearMenu = new ContextMenuStrip();
+        // Thanh công cụ + thanh tuỳ chọn nhanh của kịch bản
+        readonly ToolStrip toolbar = new ToolStrip();
+        readonly Panel optBar = new Panel();
+        readonly RadioButton rbWrap = new RadioButton(), rbStop = new RadioButton();
+        readonly CheckBox cbShuffle = new CheckBox();
+        readonly LinkLabel alertLink = new LinkLabel();
 
         static readonly Font UiFont = new Font("Segoe UI", 9.5f);
         static readonly Font BoldFont = new Font(UiFont, FontStyle.Bold);
@@ -250,67 +256,112 @@ namespace LoopPaste
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 64, Padding = new Padding(10, 6, 10, 8) };
             stats.Dock = DockStyle.Top; stats.Height = 18; stats.TextAlign = ContentAlignment.MiddleRight;
             stats.ForeColor = Color.DimGray; stats.Font = new Font(UiFont.FontFamily, 8f);
-            var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1 };
+            var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1 };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            for (int i = 0; i < 4; i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int i = 0; i < 3; i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             newText.Dock = DockStyle.Fill;
             newText.Margin = new Padding(0, 5, 6, 0);
             newText.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; AddNew(); } };
             SetCue(newText, "Thêm nội dung mới (1 dòng), nhấn Enter…");
             var addBtn = MakeButton("Thêm", (s, e) => AddNew());
             var importBtn = MakeButton("Nhập nhiều dòng…", (s, e) => ShowImport());
-            var shuffleBtn = MakeButton("Trộn ngẫu nhiên", (s, e) => ConfirmShuffle());
-            tip.SetToolTip(shuffleBtn, "RANDOM: trộn ngẫu nhiên thứ tự các nội dung");
-            var optBtn = MakeButton("Tuỳ chọn ▾", null);
-            optBtn.Click += (s, e) => optMenu.Show(optBtn, new Point(0, optBtn.Height));
+            var clearBtn = MakeButton("Xoá ▾", null);
+            clearBtn.Click += (s, e) => clearMenu.Show(clearBtn, new Point(0, clearBtn.Height));
+            tip.SetToolTip(clearBtn, "Xoá bộ đếm / xoá danh sách");
+            clearMenu.Items.Add("Xoá bộ đếm…", null, (s, e) =>
+            {
+                if (Confirm("Xoá toàn bộ bộ đếm?", "Số lần dán (lần này và tổng) của mọi nội dung trong kịch bản này về 0, lịch sử các lần bật bị xoá. Danh sách nội dung được giữ nguyên."))
+                    store.ResetAllCounts();
+            });
+            clearMenu.Items.Add("Xoá toàn bộ danh sách…", null, (s, e) =>
+            {
+                if (Confirm("Xoá toàn bộ danh sách?", "Mọi nội dung và bộ đếm của kịch bản này sẽ bị xoá, không hoàn tác được."))
+                    store.ClearAll();
+            });
             row.Controls.Add(newText, 0, 0); row.Controls.Add(addBtn, 1, 0);
-            row.Controls.Add(importBtn, 2, 0); row.Controls.Add(shuffleBtn, 3, 0); row.Controls.Add(optBtn, 4, 0);
+            row.Controls.Add(importBtn, 2, 0); row.Controls.Add(clearBtn, 3, 0);
             footer.Controls.Add(row);
             footer.Controls.Add(stats);
-            BuildOptionsMenu();
+            BuildToolbar();
+            BuildOptionsBar(tip);
 
             // Thứ tự dock: thêm Fill trước, Top sau cùng là trên cùng.
             split.Panel2.Controls.Add(grid);
             split.Panel2.Controls.Add(footer);
             split.Panel2.Controls.Add(updBanner);
             split.Panel2.Controls.Add(permBanner);
+            split.Panel2.Controls.Add(optBar);
             split.Panel2.Controls.Add(header);
+            split.Panel2.Controls.Add(toolbar);
             grid.BringToFront();
         }
 
-        void BuildOptionsMenu()
+        void BuildToolbar()
         {
-            optMenu.Items.Add("Nhập từ file .txt…", null, (s, e) => ImportFile());
-            optMenu.Items.Add("Xuất danh sách ra file .txt…", null, (s, e) => ExportFile(false));
-            optMenu.Items.Add("Xuất kèm bộ đếm ra file .txt…", null, (s, e) => ExportFile(true));
-            optMenu.Items.Add("Lịch sử các lần bật…", null, (s, e) => ShowHistory());
-            optMenu.Items.Add(new ToolStripSeparator());
-            miWrap = new ToolStripMenuItem("Quay vòng khi hết danh sách", null, (s, e) => store.SetWrap(!store.Active.Wrap));
-            miShuffleLoop = new ToolStripMenuItem("RANDOM: tự trộn lại sau mỗi vòng", null,
-                (s, e) => store.SetShuffleEachLoop(!store.Active.ShuffleEachLoop));
-            optMenu.Items.AddRange(new ToolStripItem[] { miWrap, miShuffleLoop, new ToolStripSeparator() });
-            optMenu.Items.Add("Xoá bộ đếm…", null, (s, e) =>
+            toolbar.GripStyle = ToolStripGripStyle.Hidden;
+            toolbar.RenderMode = ToolStripRenderMode.System;
+            toolbar.Padding = new Padding(8, 3, 8, 3);
+            toolbar.Font = UiFont;
+            var imp = new ToolStripDropDownButton("Nhập ▾") { ShowDropDownArrow = false, ToolTipText = "Nhập nội dung hoặc khôi phục bản sao lưu" };
+            imp.DropDownItems.Add("Nhập nhiều dòng…", null, (s, e) => ShowImport());
+            imp.DropDownItems.Add("Nhập từ file .txt…", null, (s, e) => ImportFile());
+            imp.DropDownItems.Add(new ToolStripSeparator());
+            imp.DropDownItems.Add("Khôi phục từ bản sao lưu…", null, (s, e) => RestoreBackupPicking());
+            var exp = new ToolStripDropDownButton("Xuất / Sao lưu ▾") { ShowDropDownArrow = false, ToolTipText = "Xuất danh sách ra .txt hoặc sao lưu tất cả kịch bản" };
+            exp.DropDownItems.Add("Xuất danh sách ra file .txt…", null, (s, e) => ExportFile(false));
+            exp.DropDownItems.Add("Xuất kèm bộ đếm ra file .txt…", null, (s, e) => ExportFile(true));
+            exp.DropDownItems.Add(new ToolStripSeparator());
+            exp.DropDownItems.Add("Sao lưu tất cả kịch bản…", null, (s, e) => ExportBackup());
+            var shuffle = new ToolStripButton("Trộn ngẫu nhiên", null, (s, e) => ConfirmShuffle()) { ToolTipText = "RANDOM: trộn ngẫu nhiên thứ tự các nội dung" };
+            var hist = new ToolStripButton("Lịch sử", null, (s, e) => ShowHistory()) { ToolTipText = "Lịch sử các lần bật loop" };
+            var settings = new ToolStripButton("⚙ Cài đặt", null, (s, e) => ShowSettings(0)) { Alignment = ToolStripItemAlignment.Right,
+                ToolTipText = "Cài đặt: dán, cảnh báo, sao lưu, cập nhật" };
+            toolbar.Items.AddRange(new ToolStripItem[] { imp, exp, new ToolStripSeparator(), shuffle, hist, settings });
+        }
+
+        /// <summary>Các tuỳ chọn hay chỉnh của kịch bản, hiện thẳng trên cửa sổ chính.</summary>
+        void BuildOptionsBar(ToolTip tip)
+        {
+            optBar.Dock = DockStyle.Top; optBar.Height = 34; optBar.BackColor = Color.FromArgb(248, 248, 248);
+            var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(8, 5, 0, 0), WrapContents = false };
+            var lbl = new Label { Text = "Hết danh sách:", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 4, 3, 0) };
+            rbWrap.Text = "Quay lại đầu"; rbWrap.AutoSize = true;
+            rbStop.Text = "Dừng"; rbStop.AutoSize = true; rbStop.Margin = new Padding(3, 3, 18, 3);
+            rbWrap.CheckedChanged += (s, e) => { if (!refreshing && rbWrap.Checked && store.Active != null) store.SetWrap(true); };
+            rbStop.CheckedChanged += (s, e) => { if (!refreshing && rbStop.Checked && store.Active != null) store.SetWrap(false); };
+            cbShuffle.Text = "Tự trộn mỗi vòng (RANDOM)"; cbShuffle.AutoSize = true;
+            cbShuffle.CheckedChanged += (s, e) => { if (!refreshing && store.Active != null) store.SetShuffleEachLoop(cbShuffle.Checked); };
+            tip.SetToolTip(cbShuffle, "Mỗi khi dán hết một vòng, tự xáo ngẫu nhiên thứ tự cho vòng sau");
+            var group = new Panel { AutoSize = true, Margin = Padding.Empty };   // để 2 nút radio thành một nhóm riêng
+            var inner = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+            inner.Controls.AddRange(new Control[] { rbWrap, rbStop });
+            group.Controls.Add(inner);
+            flow.Controls.AddRange(new Control[] { lbl, group, cbShuffle });
+            alertLink.Dock = DockStyle.Right; alertLink.AutoSize = true; alertLink.Padding = new Padding(0, 8, 12, 0);
+            alertLink.LinkBehavior = LinkBehavior.HoverUnderline;
+            alertLink.LinkClicked += (s, e) => ShowSettings(1);
+            tip.SetToolTip(alertLink, "Chỉnh cảnh báo");
+            optBar.Controls.Add(flow);
+            optBar.Controls.Add(alertLink);
+            optBar.Paint += (s, e) => e.Graphics.DrawLine(Pens.Gainsboro, 0, optBar.Height - 1, optBar.Width, optBar.Height - 1);
+        }
+
+        void UpdateOptionsBar()
+        {
+            var a = store.Active;
+            optBar.Enabled = a != null;
+            if (a != null)
             {
-                if (Confirm("Xoá toàn bộ bộ đếm?", "Số lần dán (lần này và tổng) của mọi nội dung trong kịch bản này về 0, lịch sử các lần bật bị xoá. Danh sách nội dung được giữ nguyên."))
-                    store.ResetAllCounts();
-            });
-            optMenu.Items.Add("Xoá toàn bộ danh sách…", null, (s, e) =>
-            {
-                if (Confirm("Xoá toàn bộ danh sách?", "Mọi nội dung và bộ đếm của kịch bản này sẽ bị xoá, không hoàn tác được."))
-                    store.ClearAll();
-            });
-            optMenu.Items.Add(new ToolStripSeparator());
-            optMenu.Items.Add("Cài đặt cảnh báo, cập nhật…", null, (s, e) => ShowSettings());
-            optMenu.Items.Add("Kiểm tra cập nhật…", null, (s, e) => CheckUpdates());
-            optMenu.Items.Add("Giới thiệu", null, (s, e) => MessageBox.Show(this,
-                "Loop Paste " + Updater.CurrentVersion + "\nMỗi lần bấm Ctrl+V dán một nội dung khác trong danh sách.\nCập nhật từ: github.com/" + Updater.Repo,
-                "Loop Paste", MessageBoxButtons.OK, MessageBoxIcon.Information));
-            optMenu.Opening += (s, e) =>
-            {
-                miWrap.Checked = store.Active != null && store.Active.Wrap;
-                miShuffleLoop.Checked = store.Active != null && store.Active.ShuffleEachLoop;
-                miShuffleLoop.Enabled = store.Active != null && store.Active.Wrap;
-            };
+                if (rbWrap.Checked != a.Wrap) rbWrap.Checked = a.Wrap;
+                if (rbStop.Checked != !a.Wrap) rbStop.Checked = !a.Wrap;
+                if (cbShuffle.Checked != a.ShuffleEachLoop) cbShuffle.Checked = a.ShuffleEachLoop;
+                cbShuffle.Enabled = a.Wrap;
+            }
+            var parts = new List<string>();
+            if (store.AlertPastesOn) parts.Add("mỗi " + store.AlertPastesEvery + " lần dán");
+            if (store.AlertLoopsOn) parts.Add("mỗi " + store.AlertLoopsEvery + " vòng" + (store.AlertLoopsStop ? " (tự tắt)" : ""));
+            alertLink.Text = parts.Count == 0 ? "Cảnh báo: tắt" : "Cảnh báo "  + string.Join(", ", parts);
+            alertLink.LinkColor = parts.Count == 0 ? Color.DimGray : Color.FromArgb(200, 100, 0);
         }
 
         void BuildTray()
@@ -348,8 +399,9 @@ namespace LoopPaste
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(update != null && update.IsNewer ? "Cập nhật lên bản " + update.Version + "…" : "Kiểm tra cập nhật…", null,
                 (s, e) => { ShowMain(); if (update != null && update.IsNewer) updBanner.Visible = true; else CheckUpdates(); });
+            trayMenu.Items.Add("Sao lưu tất cả kịch bản…", null, (s, e) => { ShowMain(); ExportBackup(); });
             trayMenu.Items.Add("Mở cửa sổ Loop Paste", null, (s, e) => ShowMain());
-            trayMenu.Items.Add("Cài đặt…", null, (s, e) => { ShowMain(); ShowSettings(); });
+            trayMenu.Items.Add("Cài đặt…", null, (s, e) => { ShowMain(); ShowSettings(0); });
             trayMenu.Items.Add("Thoát", null, (s, e) => ExitApp());
         }
 
@@ -375,6 +427,7 @@ namespace LoopPaste
 
                 RefreshGrid();
                 UpdateHeader();
+                UpdateOptionsBar();
 
                 var a = store.Active;
                 stats.Text = a == null ? "" : a.Items.Count + " nội dung · lần bật này " + a.SessionPastes + " · tổng " + a.TotalPastes + " lần dán";
@@ -566,64 +619,83 @@ namespace LoopPaste
             }
         }
 
-        void ShowSettings()
+        /// <summary>Cửa sổ Cài đặt chia thẻ: 0 Chung · 1 Cảnh báo · 2 Sao lưu · 3 Cập nhật.</summary>
+        void ShowSettings(int tabIndex)
         {
             using (var f = new Form { Text = "Cài đặt Loop Paste", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false,
                 MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, Font = UiFont,
-                ClientSize = new Size(500, 470), AutoScaleMode = AutoScaleMode.Font })
+                ClientSize = new Size(540, 430), AutoScaleMode = AutoScaleMode.Font })
             {
-                int y = 12;
+                var tabs = new TabControl { Location = new Point(8, 8), Size = new Size(524, 370), Padding = new Point(14, 4) };
+                f.Controls.Add(tabs);
+                TabPage page = null; int y = 0;
+                Action<string> newPage = t => { page = new TabPage(t) { Padding = new Padding(8), UseVisualStyleBackColor = true }; tabs.TabPages.Add(page); y = 12; };
                 Func<string, Label> head = t =>
                 {
-                    var l = new Label { Text = t, Location = new Point(14, y), AutoSize = true, Font = new Font(UiFont, FontStyle.Bold) };
-                    f.Controls.Add(l); y += 26; return l;
+                    var l = new Label { Text = t, Location = new Point(12, y), AutoSize = true, Font = new Font(UiFont, FontStyle.Bold) };
+                    page.Controls.Add(l); y += 26; return l;
+                };
+                Func<string, Label> note = t =>
+                {
+                    var l = new Label { Text = t, Location = new Point(22, y), Size = new Size(470, 34), ForeColor = Color.DimGray };
+                    page.Controls.Add(l); y += 38; return l;
                 };
                 Func<string, bool, CheckBox> check = (t, v) =>
                 {
-                    var c = new CheckBox { Text = t, Checked = v, Location = new Point(24, y), AutoSize = true };
-                    f.Controls.Add(c); y += 26; return c;
+                    var c = new CheckBox { Text = t, Checked = v, Location = new Point(22, y), AutoSize = true };
+                    page.Controls.Add(c); y += 26; return c;
                 };
                 Func<string, int, int, string, NumericUpDown> number = (pre, v, max, post) =>
                 {
-                    f.Controls.Add(new Label { Text = pre, Location = new Point(44, y + 3), AutoSize = true });
+                    page.Controls.Add(new Label { Text = pre, Location = new Point(42, y + 3), AutoSize = true });
                     var n = new NumericUpDown { Minimum = 1, Maximum = max, Value = Math.Min(max, Math.Max(1, v)),
-                        Location = new Point(100, y), Width = 80, TextAlign = HorizontalAlignment.Right };
-                    f.Controls.Add(n);
-                    f.Controls.Add(new Label { Text = post, Location = new Point(188, y + 3), AutoSize = true, ForeColor = Color.DimGray });
+                        Location = new Point(98, y), Width = 80, TextAlign = HorizontalAlignment.Right };
+                    page.Controls.Add(n);
+                    page.Controls.Add(new Label { Text = post, Location = new Point(186, y + 3), AutoSize = true, ForeColor = Color.DimGray });
                     y += 30; return n;
                 };
+                Func<string, int, Button> button = (t, x) =>
+                {
+                    var b = new Button { Text = t, Location = new Point(x, y), AutoSize = true, Height = 28 };
+                    page.Controls.Add(b); return b;
+                };
 
-                head("Cảnh báo (đếm theo lần bật hiện tại)");
-                var cPastes = check("Cảnh báo theo số lần dán", store.AlertPastesOn);
-                var nPastes = number("Cứ mỗi", store.AlertPastesEvery, 100000, "lần dán thì cảnh báo");
-                var cLoops = check("Cảnh báo theo số vòng loop", store.AlertLoopsOn);
-                var nLoops = number("Cứ mỗi", store.AlertLoopsEvery, 10000, "vòng (dán hết danh sách) thì cảnh báo");
-                var cStop = check("Tự tắt loop khi đạt số vòng cảnh báo", store.AlertLoopsStop);
-                cStop.Left = 44;
-                var cAlertSound = check("Phát âm thanh khi cảnh báo", store.AlertSound);
-                var test = new Button { Text = "Thử cảnh báo", Location = new Point(24, y), AutoSize = true };
-                f.Controls.Add(test); y += 40;
-                Action sync = () => { nPastes.Enabled = cPastes.Checked; nLoops.Enabled = cStop.Enabled = cLoops.Checked; };
-                cPastes.CheckedChanged += (s, e) => sync(); cLoops.CheckedChanged += (s, e) => sync(); sync();
-
+                // ----- Chung -----
+                newPage("Chung");
                 head("Khi dán");
                 var cSound = check("Phát tiếng mỗi lần dán", store.Sound);
-                f.Controls.Add(new Label { Text = "Độ trễ nạp nội dung kế", Location = new Point(24, y + 3), AutoSize = true });
+                page.Controls.Add(new Label { Text = "Độ trễ nạp nội dung kế", Location = new Point(22, y + 3), AutoSize = true });
                 var nDelay = new NumericUpDown { DecimalPlaces = 2, Increment = 0.05m, Minimum = 0.05m, Maximum = 2m,
                     Value = (decimal)Math.Min(2, Math.Max(0.05, store.PublishDelay)), Location = new Point(190, y), Width = 70,
                     TextAlign = HorizontalAlignment.Right };
-                f.Controls.Add(nDelay);
-                f.Controls.Add(new Label { Text = "giây (tăng nếu app đích dán nhầm dòng kế)", Location = new Point(266, y + 3), AutoSize = true, ForeColor = Color.DimGray });
-                y += 40;
+                page.Controls.Add(nDelay);
+                page.Controls.Add(new Label { Text = "giây", Location = new Point(266, y + 3), AutoSize = true, ForeColor = Color.DimGray });
+                y += 30;
+                note("Tăng lên nếu app đích đôi khi dán nhầm nội dung kế tiếp (app đó đọc clipboard chậm).");
+                var a = store.Active;
+                head("Kịch bản đang chọn: " + (a != null ? Short(a.Name, 40) : "—"));
+                var cWrap = check("Hết danh sách thì quay lại dòng đầu (bỏ chọn = dừng lại)", a == null || a.Wrap);
+                var cShuffle = check("RANDOM: tự trộn ngẫu nhiên lại sau mỗi vòng", a != null && a.ShuffleEachLoop);
+                cShuffle.Left = 42;
+                cWrap.CheckedChanged += (s, e) => cShuffle.Enabled = cWrap.Checked; cShuffle.Enabled = cWrap.Checked;
+                note("Mỗi kịch bản có tuỳ chọn riêng; chỉnh nhanh được ngay trên thanh tuỳ chọn ở cửa sổ chính.");
 
-                head("Cập nhật");
-                var cAuto = check("Tự kiểm tra cập nhật", store.AutoCheckUpdates);
-                var cInstall = check("Tự cài bản mới (khi loop đang tắt)", store.AutoInstallUpdates);
-
-                var ok = new Button { Text = "Lưu", DialogResult = DialogResult.OK, Size = new Size(90, 30), Location = new Point(300, 426) };
-                var cancel = new Button { Text = "Huỷ", DialogResult = DialogResult.Cancel, Size = new Size(90, 30), Location = new Point(396, 426) };
-                f.Controls.Add(ok); f.Controls.Add(cancel);
-                f.AcceptButton = ok; f.CancelButton = cancel;
+                // ----- Cảnh báo -----
+                newPage("Cảnh báo");
+                head("Theo số lần dán");
+                var cPastes = check("Cảnh báo theo số lần dán", store.AlertPastesOn);
+                var nPastes = number("Cứ mỗi", store.AlertPastesEvery, 100000, "lần dán thì cảnh báo");
+                y += 6; head("Theo số vòng");
+                var cLoops = check("Cảnh báo theo số vòng loop", store.AlertLoopsOn);
+                var nLoops = number("Cứ mỗi", store.AlertLoopsEvery, 10000, "vòng (dán hết danh sách) thì cảnh báo");
+                var cStop = check("Tự tắt loop khi đạt số vòng cảnh báo", store.AlertLoopsStop);
+                cStop.Left = 42;
+                y += 6;
+                var cAlertSound = check("Phát âm thanh khi cảnh báo", store.AlertSound);
+                var test = button("Thử cảnh báo", 22); y += 38;
+                note("Đếm theo lần bật loop hiện tại: mỗi lần bật lại sẽ đếm từ 0. Một vòng = dán đến dòng cuối danh sách.");
+                Action sync = () => { nPastes.Enabled = cPastes.Checked; nLoops.Enabled = cStop.Enabled = cLoops.Checked; };
+                cPastes.CheckedChanged += (s, e) => sync(); cLoops.CheckedChanged += (s, e) => sync(); sync();
                 test.Click += (s, e) =>
                 {
                     bool keep = store.AlertSound; store.AlertSound = cAlertSound.Checked;
@@ -631,16 +703,156 @@ namespace LoopPaste
                     store.AlertSound = keep;
                 };
 
-                if (f.ShowDialog(this) != DialogResult.OK) return;
+                // ----- Sao lưu -----
+                newPage("Sao lưu");
+                head("Sao lưu thủ công");
+                var bExport = button("Sao lưu tất cả kịch bản…", 22);
+                var bRestore = button("Khôi phục từ file…", 232); y += 36;
+                note("Một file .json chứa " + store.Scenarios.Count + " kịch bản (nội dung, bộ đếm, lịch sử) và cài đặt cảnh báo. Mở được trên cả Windows và macOS.");
+                head("Tự động");
+                var cAutoBackup = check("Tự sao lưu mỗi ngày (giữ 14 bản gần nhất)", store.AutoBackup);
+                var last = new Label { Location = new Point(22, y + 5), AutoSize = true, ForeColor = Color.DimGray };
+                page.Controls.Add(last);
+                var bNow = button("Sao lưu ngay", 250);
+                var bFolder = button("Mở thư mục", 370); y += 36;
+                var list = new ListBox { Location = new Point(22, y), Size = new Size(470, 64), IntegralHeight = false };
+                page.Controls.Add(list); y += 70;
+                var bRestoreSel = button("Khôi phục bản đã chọn…", 22);
+                Action reload = () =>
+                {
+                    last.Text = store.LastAutoBackup.HasValue ? "Lần gần nhất: " + store.LastAutoBackup.Value.ToString("HH:mm dd/MM/yyyy") : "Chưa có bản tự sao lưu.";
+                    list.Items.Clear();
+                    foreach (var p in store.AutoBackups().Take(10)) list.Items.Add(Path.GetFileNameWithoutExtension(p));
+                    bRestoreSel.Enabled = list.Items.Count > 0;
+                    if (list.Items.Count > 0) list.SelectedIndex = 0;
+                };
+                reload();
+                bExport.Click += (s, e) => { ExportBackup(); reload(); };
+                bRestore.Click += (s, e) => { RestoreBackupPicking(); reload(); };
+                bNow.Click += (s, e) => { store.AutoBackupIfDue(true); reload(); };
+                bFolder.Click += (s, e) => { Directory.CreateDirectory(store.BackupDir); OpenUrl(store.BackupDir); };
+                bRestoreSel.Click += (s, e) =>
+                {
+                    if (list.SelectedItem == null) return;
+                    RestoreBackupFrom(Path.Combine(store.BackupDir, list.SelectedItem + ".json")); reload();
+                };
+
+                // ----- Cập nhật -----
+                newPage("Cập nhật");
+                head("Cập nhật qua GitHub");
+                var cAuto = check("Tự kiểm tra cập nhật (6 giờ một lần)", store.AutoCheckUpdates);
+                var cInstall = check("Tự tải và cài bản mới (khi loop đang tắt)", store.AutoInstallUpdates);
+                y += 6;
+                page.Controls.Add(new Label { Text = "Phiên bản đang dùng: " + Updater.CurrentVersion, Location = new Point(22, y + 5), AutoSize = true, ForeColor = Color.DimGray });
+                var bCheck = button("Kiểm tra ngay", 250);
+                var bPage = button("Trang phát hành", 370); y += 40;
+                bCheck.Click += (s, e) => CheckUpdates();
+                bPage.Click += (s, e) => OpenUrl(Updater.ReleasesPage);
+                note("Khi có bản mới, app tự tải từ GitHub, thay thế và mở lại — dữ liệu kịch bản được giữ nguyên.");
+                y += 6; head("Giới thiệu");
+                note("Loop Paste — mỗi lần bấm Ctrl+V dán một nội dung khác trong danh sách. Phát triển bởi PDL Digital (pdl.vn).");
+                var bWeb = button("pdl.vn", 22);
+                bWeb.Click += (s, e) => OpenUrl("https://pdl.vn");
+
+                tabs.SelectedIndex = Math.Max(0, Math.Min(tabs.TabCount - 1, tabIndex));
+                var ok = new Button { Text = "Lưu", DialogResult = DialogResult.OK, Size = new Size(90, 30), Location = new Point(340, 390) };
+                var cancel = new Button { Text = "Huỷ", DialogResult = DialogResult.Cancel, Size = new Size(90, 30), Location = new Point(436, 390) };
+                f.Controls.Add(ok); f.Controls.Add(cancel);
+                f.AcceptButton = ok; f.CancelButton = cancel;
+
+                if (f.ShowDialog(this) != DialogResult.OK) { RefreshAll(); return; }
                 store.AlertPastesOn = cPastes.Checked; store.AlertPastesEvery = (int)nPastes.Value;
                 store.AlertLoopsOn = cLoops.Checked; store.AlertLoopsEvery = (int)nLoops.Value;
                 store.AlertLoopsStop = cStop.Checked; store.AlertSound = cAlertSound.Checked;
                 store.Sound = cSound.Checked; store.PublishDelay = (double)nDelay.Value;
                 store.AutoCheckUpdates = cAuto.Checked;
+                store.AutoBackup = cAutoBackup.Checked;
+                if (store.Active == a && a != null)
+                {
+                    if (a.Wrap != cWrap.Checked) store.SetWrap(cWrap.Checked);
+                    if (a.ShuffleEachLoop != cShuffle.Checked) store.SetShuffleEachLoop(cShuffle.Checked);
+                }
                 bool installTurnedOn = cInstall.Checked && !store.AutoInstallUpdates;
                 store.AutoInstallUpdates = cInstall.Checked;
                 store.ApplySettings();
+                RefreshAll();
                 if (installTurnedOn) TryAutoInstall();
+            }
+        }
+
+        // ===================== Sao lưu / khôi phục =====================
+
+        void ExportBackup()
+        {
+            using (var dlg = new SaveFileDialog { Filter = "Sao lưu Loop Paste (*.json)|*.json", FileName = Store.BackupFileName(),
+                Title = "Sao lưu tất cả kịch bản" })
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    store.WriteBackup(dlg.FileName);
+                    MessageBox.Show(this, "Đã sao lưu " + store.Scenarios.Count + " kịch bản vào:\n" + dlg.FileName +
+                        "\n\nDùng “Khôi phục từ bản sao lưu…” trên Windows hoặc macOS để lấy lại.", "Loop Paste",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex) { MessageBox.Show(this, "Không ghi được file sao lưu: " + ex.Message, "Loop Paste"); }
+            }
+        }
+
+        void RestoreBackupPicking()
+        {
+            using (var dlg = new OpenFileDialog { Filter = "Sao lưu Loop Paste (*.json)|*.json|Mọi file (*.*)|*.*", Title = "Chọn file sao lưu Loop Paste" })
+            {
+                if (Directory.Exists(store.BackupDir)) dlg.InitialDirectory = store.BackupDir;
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                RestoreBackupFrom(dlg.FileName);
+            }
+        }
+
+        void RestoreBackupFrom(string path)
+        {
+            string err;
+            var b = Store.ReadBackup(path, out err);
+            if (b == null) { MessageBox.Show(this, err, "Không mở được bản sao lưu", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            var names = string.Join(", ", b.Scenarios.Where(x => x != null).Take(8).Select(x => x.Name)) + (b.Scenarios.Count > 8 ? ", …" : "");
+            var created = Util.ParseIso(b.Created);
+            int choice = Choose("Khôi phục " + b.Scenarios.Count + " kịch bản?",
+                "Bản sao lưu lúc " + (created.HasValue ? created.Value.ToString("HH:mm dd/MM/yyyy") : "?") + " (" + (b.Platform ?? "?") + "): " +
+                b.Scenarios.Count + " kịch bản, " + b.Scenarios.Where(x => x != null).Sum(x => x.Items.Count) + " nội dung.\n" + names +
+                "\n\n• Thêm vào: giữ nguyên các kịch bản đang có, thêm các kịch bản trong file (trùng tên thì đánh số)." +
+                "\n• Thay thế tất cả: dùng các kịch bản và cài đặt trong file thay cho dữ liệu hiện tại. Dữ liệu hiện tại được tự sao lưu trước vào thư mục sao lưu.",
+                "Thêm vào", "Thay thế tất cả", "Huỷ");
+            if (choice != 0 && choice != 1) return;
+            try
+            {
+                int n = store.RestoreBackup(b, choice == 1);
+                MessageBox.Show(this, "Đã khôi phục " + n + " kịch bản." + (choice == 1 ? "\nDữ liệu cũ đã được lưu trong thư mục sao lưu." : ""),
+                    "Loop Paste", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex) { MessageBox.Show(this, "Không khôi phục được: " + ex.Message, "Loop Paste"); }
+        }
+
+        /// <summary>Hộp thoại nhiều lựa chọn; trả về chỉ số nút được bấm (-1 nếu đóng).</summary>
+        int Choose(string title, string msg, params string[] buttons)
+        {
+            using (var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+                ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, Font = UiFont, ClientSize = new Size(520, 230) })
+            {
+                var l = new Label { Text = msg, Location = new Point(14, 12), Size = new Size(492, 166) };
+                f.Controls.Add(l);
+                int result = -1, x = f.ClientSize.Width - 12;
+                for (int i = buttons.Length - 1; i >= 0; i--)
+                {
+                    int k = i;
+                    var b = new Button { Text = buttons[i], AutoSize = true, Height = 30 };
+                    b.Width = Math.Max(90, TextRenderer.MeasureText(buttons[i], UiFont).Width + 24);
+                    x -= b.Width; b.Location = new Point(x, 188); x -= 8;
+                    b.Click += (s, e) => { result = k; f.Close(); };
+                    f.Controls.Add(b);
+                    if (i == buttons.Length - 1) f.CancelButton = b;
+                }
+                f.ShowDialog(this);
+                return result;
             }
         }
 

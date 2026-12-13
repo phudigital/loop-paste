@@ -103,6 +103,13 @@ struct ScenarioSidebar: View {
 
 // MARK: - Nội dung kịch bản đang chọn
 
+/// Mở cửa sổ Cài đặt ở đúng thẻ.
+func openSettingsWindow(_ openWindow: OpenWindowAction, tab: SettingsTab = .general) {
+    UserDefaults.standard.set(tab.rawValue, forKey: SettingsTab.storageKey)
+    NSApp.activate(ignoringOtherApps: true)
+    openWindow(id: "settings")
+}
+
 struct ScenarioDetail: View {
     @Environment(\.openWindow) private var openWindow
     @EnvironmentObject var store: Store
@@ -117,15 +124,22 @@ struct ScenarioDetail: View {
     var body: some View {
         VStack(spacing: 0) {
             HeaderView()
+            OptionsBar(openSettings: { openSettingsWindow(openWindow, tab: $0) })
             if !store.hasPermission { PermissionBanner() }
             UpdateBanner()
             Divider()
             if store.items.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     Image(systemName: "text.badge.plus").font(.system(size: 36)).foregroundStyle(.secondary)
                     Text("Chưa có nội dung nào").font(.headline)
-                    Text("Gõ nội dung vào ô bên dưới, hoặc bấm “Nhập nhiều dòng”.")
+                    Text("Gõ nội dung vào ô bên dưới, hoặc nhập cả danh sách một lần.")
                         .foregroundStyle(.secondary)
+                    HStack {
+                        Button("Nhập nhiều dòng…") { showImport = true }
+                        Button("Nhập từ file .txt…", action: importFile)
+                        Button("Khôi phục bản sao lưu…") { BackupActions.restorePicking(store) }
+                    }
+                    .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -146,6 +160,7 @@ struct ScenarioDetail: View {
             footer
         }
         .navigationTitle(store.active?.name ?? "Loop Paste")
+        .toolbar { toolbarContent }
         .sheet(isPresented: $showImport) { ImportSheet() }
         .sheet(isPresented: $showHistory) { HistorySheet() }
         .alert("Xoá toàn bộ bộ đếm?", isPresented: $confirmResetCounts) {
@@ -162,9 +177,35 @@ struct ScenarioDetail: View {
         } message: { Text("Mọi nội dung và bộ đếm của kịch bản này sẽ bị xoá, không hoàn tác được.") }
     }
 
-    private func openSettings() {
-        NSApp.activate(ignoringOtherApps: true)
-        openWindow(id: "settings")
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Menu {
+                Button("Nhập nhiều dòng…") { showImport = true }
+                Button("Nhập từ file .txt…", action: importFile)
+                Divider()
+                Button("Khôi phục từ bản sao lưu…") { BackupActions.restorePicking(store) }
+            } label: { Label("Nhập", systemImage: "square.and.arrow.down") }
+                .help("Nhập nội dung hoặc khôi phục bản sao lưu")
+
+            Menu {
+                Button("Xuất danh sách ra file .txt…") { exportFile(withCounts: false) }.disabled(store.items.isEmpty)
+                Button("Xuất kèm bộ đếm ra file .txt…") { exportFile(withCounts: true) }.disabled(store.items.isEmpty)
+                Divider()
+                Button("Sao lưu tất cả kịch bản…") { BackupActions.exportAll(store) }
+            } label: { Label("Xuất / Sao lưu", systemImage: "square.and.arrow.up") }
+                .help("Xuất danh sách ra .txt hoặc sao lưu tất cả kịch bản")
+
+            Button { confirmShuffle = true } label: { Label("Trộn", systemImage: "shuffle") }
+                .disabled(store.items.count < 2)
+                .help("RANDOM: trộn ngẫu nhiên thứ tự các nội dung")
+
+            Button { showHistory = true } label: { Label("Lịch sử", systemImage: "clock.arrow.circlepath") }
+                .help("Lịch sử các lần bật loop")
+
+            Button { openSettingsWindow(openWindow) } label: { Label("Cài đặt", systemImage: "gearshape") }
+                .help("Cài đặt: dán, cảnh báo, sao lưu, cập nhật (⌘,)")
+        }
     }
 
     private var footer: some View {
@@ -173,27 +214,13 @@ struct ScenarioDetail: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(addNew)
             Button("Thêm", action: addNew).disabled(newText.trimmingCharacters(in: .whitespaces).isEmpty)
-            Button { showImport = true } label: { Label("Nhập nhiều dòng", systemImage: "square.and.arrow.down") }
-            Button { confirmShuffle = true } label: { Label("Trộn", systemImage: "shuffle") }
-                .disabled(store.items.count < 2)
-                .help("RANDOM: trộn ngẫu nhiên thứ tự các nội dung")
+            Button { showImport = true } label: { Label("Nhập nhiều dòng", systemImage: "text.badge.plus") }
             Menu {
-                Button("Nhập từ file .txt…", action: importFile)
-                Button("Xuất danh sách ra file .txt…") { exportFile(withCounts: false) }.disabled(store.items.isEmpty)
-                Button("Xuất kèm bộ đếm ra file .txt…") { exportFile(withCounts: true) }.disabled(store.items.isEmpty)
-                Button("Lịch sử các lần bật…") { showHistory = true }
-                Divider()
-                Toggle("Quay vòng khi hết danh sách", isOn: $store.wrap)
-                Button("Trộn ngẫu nhiên thứ tự…") { confirmShuffle = true }.disabled(store.items.count < 2)
-                Toggle("RANDOM: tự trộn lại sau mỗi vòng", isOn: $store.shuffleEachLoop).disabled(!store.wrap)
-                Divider()
                 Button("Xoá bộ đếm…") { confirmResetCounts = true }
                 Button("Xoá toàn bộ danh sách…") { confirmClear = true }
-                Divider()
-                Button("Cài đặt cảnh báo, cập nhật…") { openSettings() }
-                Button("Kiểm tra cập nhật…") { updater.check() }
-            } label: { Image(systemName: "ellipsis.circle") }
+            } label: { Image(systemName: "trash") }
                 .menuStyle(.borderlessButton).fixedSize()
+                .help("Xoá bộ đếm / xoá danh sách")
         }
         .padding(12)
         .overlay(alignment: .topTrailing) {
@@ -232,6 +259,50 @@ struct ScenarioDetail: View {
             alert.informativeText = error.localizedDescription
             alert.runModal()
         }
+    }
+}
+
+// MARK: - Thanh tuỳ chọn nhanh của kịch bản
+
+/// Các tuỳ chọn hay chỉnh, hiện thẳng trên cửa sổ chính thay vì giấu trong menu.
+struct OptionsBar: View {
+    @EnvironmentObject var store: Store
+    let openSettings: (SettingsTab) -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 6) {
+                Text("Hết danh sách:").foregroundStyle(.secondary).fixedSize()
+                Picker("", selection: $store.wrap) {
+                    Text("Quay lại đầu").tag(true)
+                    Text("Dừng").tag(false)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            Toggle("Tự trộn mỗi vòng", isOn: $store.shuffleEachLoop)
+                .toggleStyle(.checkbox)
+                .disabled(!store.wrap)
+                .help("RANDOM: mỗi khi dán hết một vòng, tự xáo ngẫu nhiên thứ tự cho vòng sau")
+            Spacer()
+            Button { openSettings(.alerts) } label: {
+                Label(alertSummary, systemImage: store.alertPastesOn || store.alertLoopsOn ? "bell.fill" : "bell.slash")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(store.alertPastesOn || store.alertLoopsOn ? Color.orange : Color.secondary)
+            .help("Chỉnh cảnh báo")
+        }
+        .font(.callout)
+        .controlSize(.small)
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .background(Color.primary.opacity(0.03))
+        .disabled(store.active == nil)
+    }
+
+    private var alertSummary: String {
+        var parts: [String] = []
+        if store.alertPastesOn { parts.append("mỗi \(store.alertPastesEvery) lần dán") }
+        if store.alertLoopsOn { parts.append("mỗi \(store.alertLoopsEvery) vòng" + (store.alertLoopsStop ? " (tự tắt)" : "")) }
+        return parts.isEmpty ? "Cảnh báo: tắt" : "Cảnh báo " + parts.joined(separator: ", ")
     }
 }
 
@@ -569,8 +640,9 @@ struct MenuContent: View {
         } else {
             Button("Kiểm tra cập nhật…") { updater.check(); showMain() }
         }
+        Button("Sao lưu tất cả kịch bản…") { BackupActions.exportAll(store) }
         Button("Mở cửa sổ Loop Paste") { showMain() }
-        Button("Cài đặt…") { NSApp.activate(ignoringOtherApps: true); openWindow(id: "settings") }
+        Button("Cài đặt…") { openSettingsWindow(openWindow) }
         Button("Thoát") { NSApp.terminate(nil) }
     }
 
