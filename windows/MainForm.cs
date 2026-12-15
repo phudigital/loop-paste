@@ -307,7 +307,9 @@ namespace LoopPaste
             imp.DropDownItems.Add("Nhập từ file .txt…", null, (s, e) => ImportFile());
             imp.DropDownItems.Add(new ToolStripSeparator());
             imp.DropDownItems.Add("Khôi phục từ bản sao lưu…", null, (s, e) => RestoreBackupPicking());
-            var exp = new ToolStripDropDownButton("Xuất / Sao lưu ▾") { ShowDropDownArrow = false, ToolTipText = "Xuất danh sách ra .txt hoặc sao lưu tất cả kịch bản" };
+            var exp = new ToolStripDropDownButton("Xuất / Sao lưu ▾") { ShowDropDownArrow = false, ToolTipText = "Sao chép toàn bộ nội dung, xuất .txt hoặc sao lưu tất cả kịch bản" };
+            exp.DropDownItems.Add("Sao chép toàn bộ nội dung (mỗi dòng một nội dung)", null, (s, e) => CopyAll());
+            exp.DropDownItems.Add(new ToolStripSeparator());
             exp.DropDownItems.Add("Xuất danh sách ra file .txt…", null, (s, e) => ExportFile(false));
             exp.DropDownItems.Add("Xuất kèm bộ đếm ra file .txt…", null, (s, e) => ExportFile(true));
             exp.DropDownItems.Add(new ToolStripSeparator());
@@ -399,6 +401,7 @@ namespace LoopPaste
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(update != null && update.IsNewer ? "Cập nhật lên bản " + update.Version + "…" : "Kiểm tra cập nhật…", null,
                 (s, e) => { ShowMain(); if (update != null && update.IsNewer) updBanner.Visible = true; else CheckUpdates(); });
+            trayMenu.Items.Add("Sao chép toàn bộ nội dung", null, (s, e) => CopyAll());
             trayMenu.Items.Add("Sao lưu tất cả kịch bản…", null, (s, e) => { ShowMain(); ExportBackup(); });
             trayMenu.Items.Add("Mở cửa sổ Loop Paste", null, (s, e) => ShowMain());
             trayMenu.Items.Add("Cài đặt…", null, (s, e) => { ShowMain(); ShowSettings(0); });
@@ -778,6 +781,17 @@ namespace LoopPaste
                 RefreshAll();
                 if (installTurnedOn) TryAutoInstall();
             }
+        }
+
+        void CopyAll()
+        {
+            bool stopped;
+            int n = store.CopyAllToClipboard(out stopped);
+            if (n == 0) { AlertPopup.ShowAlert("Danh sách đang trống", "Chưa có nội dung để sao chép"); return; }
+            if (n < 0) { AlertPopup.ShowAlert("Không sao chép được", "Clipboard đang bị app khác giữ, thử lại sau"); return; }
+            var a = store.Active;
+            AlertPopup.ShowAlert("Đã sao chép " + n + " nội dung vào clipboard",
+                (a != null ? a.Name : "") + (stopped ? " · đã tắt loop" : " · mỗi nội dung một dòng"));
         }
 
         // ===================== Sao lưu / khôi phục =====================

@@ -621,6 +621,17 @@ namespace LoopPaste
             Touch(a);
         }
 
+        /// <summary>Sao chép toàn bộ nội dung kịch bản đang chọn vào clipboard, mỗi nội dung một dòng.
+        /// Đang bật loop thì tắt trước. Trả về số nội dung đã chép (-1 nếu không ghi được clipboard).</summary>
+        public int CopyAllToClipboard(out bool loopStopped)
+        {
+            loopStopped = false;
+            var items = Items;
+            if (items.Count == 0) return 0;
+            if (Enabled) { SetEnabled(false); loopStopped = true; }
+            return Util.SetClipboardText(string.Join("\r\n", items.Select(i => i.Text))) ? items.Count : -1;
+        }
+
         /// <summary>Nội dung file .txt: mỗi dòng một nội dung (nhập lại được), hoặc kèm bộ đếm (cách nhau bằng tab).</summary>
         public string ExportText(bool withCounts)
         {

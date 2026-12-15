@@ -189,12 +189,15 @@ struct ScenarioDetail: View {
                 .help("Nhập nội dung hoặc khôi phục bản sao lưu")
 
             Menu {
+                Button("Sao chép toàn bộ nội dung (mỗi dòng một nội dung)") { store.copyAllToClipboard() }
+                    .disabled(store.items.isEmpty)
+                Divider()
                 Button("Xuất danh sách ra file .txt…") { exportFile(withCounts: false) }.disabled(store.items.isEmpty)
                 Button("Xuất kèm bộ đếm ra file .txt…") { exportFile(withCounts: true) }.disabled(store.items.isEmpty)
                 Divider()
                 Button("Sao lưu tất cả kịch bản…") { BackupActions.exportAll(store) }
             } label: { Label("Xuất / Sao lưu", systemImage: "square.and.arrow.up") }
-                .help("Xuất danh sách ra .txt hoặc sao lưu tất cả kịch bản")
+                .help("Sao chép toàn bộ nội dung, xuất .txt hoặc sao lưu tất cả kịch bản")
 
             Button { confirmShuffle = true } label: { Label("Trộn", systemImage: "shuffle") }
                 .disabled(store.items.count < 2)
@@ -640,6 +643,7 @@ struct MenuContent: View {
         } else {
             Button("Kiểm tra cập nhật…") { updater.check(); showMain() }
         }
+        Button("Sao chép toàn bộ nội dung") { store.copyAllToClipboard() }.disabled(store.items.isEmpty)
         Button("Sao lưu tất cả kịch bản…") { BackupActions.exportAll(store) }
         Button("Mở cửa sổ Loop Paste") { showMain() }
         Button("Cài đặt…") { openSettingsWindow(openWindow) }

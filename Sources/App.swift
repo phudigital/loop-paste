@@ -48,6 +48,9 @@ struct AppCommands: Commands {
             Button("Kịch bản mới") { store.addScenario() }.keyboardShortcut("n")
         }
         CommandGroup(replacing: .importExport) {
+            Button("Sao chép toàn bộ nội dung") { store.copyAllToClipboard() }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+            Divider()
             Button("Sao lưu tất cả kịch bản…") { BackupActions.exportAll(store) }.keyboardShortcut("s", modifiers: [.command, .shift])
             Button("Khôi phục từ bản sao lưu…") { BackupActions.restorePicking(store) }
         }

@@ -537,6 +537,20 @@ final class Store: ObservableObject {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Sao chép toàn bộ nội dung kịch bản đang chọn vào clipboard, mỗi nội dung một dòng.
+    /// Đang bật loop thì tắt trước (nếu không, lần ⌘V kế sẽ thấy clipboard "bị đổi từ ngoài").
+    func copyAllToClipboard() {
+        guard !items.isEmpty else { return }
+        let wasOn = enabled
+        if wasOn { setEnabled(false) }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(items.map(\.text).joined(separator: "\n"), forType: .string)
+        AlertHUD.shared.show(title: "Đã sao chép \(items.count) nội dung vào clipboard",
+                             subtitle: (active?.name ?? "") + (wasOn ? " · đã tắt loop" : " · mỗi nội dung một dòng"),
+                             sound: false, seconds: 2.5)
+    }
+
     // MARK: Chỉnh sửa danh sách
 
     func add(_ text: String) {

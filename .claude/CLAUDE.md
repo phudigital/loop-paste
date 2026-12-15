@@ -20,7 +20,7 @@ App macOS (SwiftUI, universal arm64+x86_64, tối thiểu macOS 13) + bản Wind
 - Bật loop = mở phiên mới (`Session`), `sessionCount` mọi dòng về 0; tắt = đóng phiên (phiên 0 lần dán thì bỏ). Đổi kịch bản khi đang bật → tự tắt.
 - Bấm ⌘V → nếu clipboard vẫn đúng nội dung hiện tại thì đếm +1 (count + sessionCount + session.pastes), chuyển con trỏ sang dòng kế, sau 0,25 s (`publishDelay`) nạp nội dung mới vào clipboard.
 - Cảnh báo (cài đặt chung trong settings.json): mỗi `alertPastesEvery` lần dán / mỗi `alertLoopsEvery` vòng của phiên hiện tại; một vòng = dán dòng cuối (`Session.loops`); `alertLoopsStop` tự tắt loop (chỉ khi quay vòng). Windows: `Store.Alert` → `AlertPopup` (WS_EX_NOACTIVATE), hộp `ShowSettings()`.
-- RANDOM: `Store.shuffle()` trộn danh sách, con trỏ về đầu; `Scenario.shuffleEachLoop` → khi quay vòng thì `reshuffle(avoidingFirst:)` (tránh dán trùng dòng vừa dán). Xuất: `exportText(withCounts:)` (Windows: `ExportText`, UTF-8 có BOM, CRLF).
+- RANDOM: `Store.shuffle()` trộn danh sách, con trỏ về đầu; `Scenario.shuffleEachLoop` → khi quay vòng thì `reshuffle(avoidingFirst:)` (tránh dán trùng dòng vừa dán). Xuất: `exportText(withCounts:)` (Windows: `ExportText`, UTF-8 có BOM, CRLF). Sao chép toàn bộ: `copyAllToClipboard()` (Windows: `CopyAllToClipboard`) — đang bật loop thì tự tắt trước để không bị coi là clipboard đổi từ ngoài.
 - Nếu clipboard bị đổi từ ngoài: không đếm, không ghi đè, hiện cảnh báo; bấm nút tròn ở dòng để nạp lại.
 - Bỏ qua ⌘V khi Loop Paste đang là app trước mặt.
 - Cần quyền **Giám sát đầu vào** (Input Monitoring); `Store.checkPermission()` thử lại mỗi 2 s.

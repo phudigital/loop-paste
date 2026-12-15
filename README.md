@@ -31,6 +31,7 @@ Sau lần cài đầu, app **tự tải và cài bản mới** (chỉ khi loop �
 - **Sao lưu và khôi phục toàn bộ**: xuất tất cả kịch bản, bộ đếm, lịch sử và cài đặt ra **một file `.json`**. File mở được trên cả macOS và Windows, nên dùng để chuyển máy luôn được.
   - App **tự sao lưu mỗi ngày** và giữ 14 bản gần nhất.
   - Khôi phục theo hai cách: *Thêm vào* (giữ dữ liệu hiện có) hoặc *Thay thế tất cả* (dữ liệu cũ được tự sao lưu trước khi thay).
+- **Sao chép toàn bộ nội dung** vào clipboard, mỗi nội dung một dòng (macOS: ⇧⌘C), để dán sang Excel, Google Sheets, Zalo…
 - **Xuất `.txt`**: chỉ danh sách (nhập lại được) hoặc kèm bộ đếm.
 - **An toàn với clipboard**: nếu bạn tự copy thứ khác, app không ghi đè, không đếm nhầm mà báo để bạn nạp lại. App bỏ qua ⌘V khi chính nó đang ở trước mặt.
 - **Giao diện tiếng Việt**: thanh công cụ Nhập / Xuất–Sao lưu / Trộn / Lịch sử, thanh tuỳ chọn nhanh ngay trên cửa sổ chính, cửa sổ Cài đặt chia thẻ *Chung · Cảnh báo · Sao lưu · Cập nhật*.
